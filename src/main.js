@@ -16,7 +16,7 @@ import { action, allowLock, clearInput, install as installInput, inputState, onA
 import { isFirstPerson, onModeChanged, setMode, toggleMode } from './modes.js'
 import { CEILING, footprint, GYM, RESTAURANT, wallBoxes } from './shared/layout.js'
 import { PRICES } from './shared/balance.js'
-import { left, WEAPONS } from './shared/economy.js'
+import { WEAPONS } from './shared/economy.js'
 import { BOARD_TITLES } from './world/hubSigns.js'
 import { CLASSES } from './shared/classes.js'
 import { PACKS } from './shared/offers.js'
@@ -77,8 +77,6 @@ function enterPlace(id) {
     document.body.classList.toggle('hub', hub)
     hud.hub.show(hub)
     setMode(modeOf[hub ? 'hub' : 'fight'])
-    if (platform.death) bloxity.deathHide(), (platform.death = null)
-    if (game.profile) hud.count(left(game.profile), true)
     if (started) signals()
     // The new place does not know yet that a window or an ad is open.
     if (holds.size && !session.offline) session.send('hold', { on: true })
@@ -86,22 +84,12 @@ function enterPlace(id) {
   onPad = true // until we have left the pad once
   arrived?.()
 }
-// The hub is the menu, the fight is the game. Banners keep off our buttons: in the hub one place at the
-// side on desktop, none on phones.
-const EDGES = ['top-left', 'top-center', 'top-right', 'middle-left', 'middle-right', 'bottom-left', 'bottom-center', 'bottom-right']
-const NO_ADS = COARSE_POINTER ? EDGES : EDGES.filter((e) => e !== 'middle-right')
 let started = false
 let beginning = false
 let boardWas = ''
 let net = null
-function screenNow() {
-  if (windows.isOpen) bloxity.screen(windows.open_ === 'results' ? 'results' : 'panel')
-  else if (game.peace) bloxity.screen(hud.hub.isWaiting ? 'lobby' : 'menu', NO_ADS)
-  else bloxity.screen('gameplay')
-}
 function signals() {
   bloxity.gameplay(!game.peace && game.me.st === 'play' && windows.open_ !== 'results')
-  screenNow()
 }
 // Through a door: close it, ask the server, open it when the new place is there.
 const door = new Door()
@@ -152,7 +140,6 @@ const hud = new Hud({
   play: () => play(),
   now: () => session.send('now'),
   keys: () => windows.open('keys'),
-  waited: () => started && screenNow(),
   quit: () => session.send('quit'),
   leave: () => windows.open('leave'),
 })
@@ -187,11 +174,14 @@ const platform = {
   playerJoined: bloxity.playerJoined,
   died: (o) => death(o),
   mayReturn: () => {
-    if (platform.death && platform.death.respawn() === false) return false
+    if (hud.backB?.classList.contains('off')) return false // the countdown still runs
     bloxity.newRun() // a normal return ends the run for revive videos
     return true
   },
-  alive: () => (bloxity.deathHide(), (platform.death = null), signals()),
+  alive: () => {
+    signals()
+    if (inputState.device === 'mouse' && !game.peace) requestLock()
+  },
   cleared: (r) => {
     game.cheering = true
     videos.finished()
@@ -213,7 +203,6 @@ const windows = new Windows(game, {
     clearInput()
     releaseLock()
     hold('window', true)
-    screenNow()
   },
   friends: () => new Set(net?.friends ?? []),
   join: (fight) => travel('go', { fight }),
@@ -231,7 +220,6 @@ const windows = new Windows(game, {
     game.locked = false
     player.frozen = traveling || game.me.st !== 'play'
     hold('window', false)
-    screenNow()
     if (inputState.device === 'mouse' && !game.peace) requestLock()
   },
   again: (level) => {
@@ -307,7 +295,8 @@ function reserve(areas) {
 bloxity.onReservedAreas(reserve)
 
 // --- Input ---------------------------------------------------------------------------------------------------
-installInput(() => (windows.isOpen && !windows.sticky ? windows.close() : bloxity.showMenu()), view.renderer.domElement, () => !windows.isOpen && !holds.size)
+const canPlay = () => !windows.isOpen && !holds.size && !traveling && game.me.st === 'play'
+installInput(() => (windows.isOpen && !windows.sticky ? windows.close() : bloxity.showMenu()), view.renderer.domElement, canPlay)
 installTouch()
 onAction((name, down) => {
   if (game.peace) {
@@ -384,11 +373,9 @@ bloxity.subscribeAuth((s) => {
   }
   if (s.ready) uid = now
 })
-// Knocked out: Bloxity's own screen counts down where there is one; the revive video is optional.
+// Knocked out: our own screen, never Bloxity's (it shows ads). The revive video is optional.
 async function death(o) {
   bloxity.gameplay(false)
-  const D = (platform.death = bloxity.deathShow())
-  D?.onCountdown?.((n) => hud.setWait(n))
   const { button } = await import('./ui/dom.js')
   // A revive kept from an earlier video waits for the countdown like the normal button.
   if (o?.owed) return hud.reviveB.replaceChildren(button('bigb.vid', { text: 'USE YOUR SAVED REVIVE' }, () => platform.mayReturn() && session.send('owed')))
@@ -482,7 +469,7 @@ function tick(dt) {
   const w = holds.has('ad') || holds.has('hidden') ? 0.0001 : game.update(dt)
   stepPhysics(w)
   interpolate()
-  updateCamera(view.camera, dt, { down: game.me.st === 'out' })
+  updateCamera(view.camera, dt, { down: game.me.st === 'out', still: !canPlay() })
   view.camera.updateMatrixWorld()
   game.late(dt, w)
   view.light(dt, game.room, player.renderPosition, game.time)

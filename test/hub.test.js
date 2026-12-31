@@ -1,8 +1,8 @@
 // The hub and the venue: who is where, what stays with a player, and a floor plan people can walk.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { ROOM } from '../src/shared/balance.js'
-import { newProfile, newRun, readProfile, runOf, unlocked } from '../src/shared/economy.js'
+import { CASH, ROOM, TEAM_CASH, teamCash } from '../src/shared/balance.js'
+import { left, newProfile, newRun, readProfile, unlocked } from '../src/shared/economy.js'
 import { bayAt, HUB, HUB_BAYS, HUB_PROPS, HUB_STANDS, hubSpawn, ringAt } from '../src/shared/hubLayout.js'
 import { readSnapshot } from '../src/shared/stage.js'
 import { Venue } from '../src/shared/venue.js'
@@ -142,38 +142,149 @@ test('only real maps, levels and sizes start, and a level must be unlocked by ev
   assert.equal(got('b', 'no').at(-1).why, 'gone')
 })
 
-test('every map and level keeps its own run', () => {
+// Knocks out one ragdoll of the fight for these players
+const ko = (S, ids, e = [...S.enemies.values()].find((q) => !q.boss && !q.immune && q.st !== 'ko')) => {
+  S.toughen(e, S.players.get(ids[0]))
+  for (const id of ids) e.by.set(id, e.hpMax)
+  e.last = ids[0]
+  S.knockout(e, S.players.get(ids[0]), { k: 'f' })
+}
+// A fight of two that goes on while others wait in the hub
+function pair() {
+  const x = open()
+  const seats = ['a', 'b', 'c'].map((id) => x.enter(id))
+  const S = x.V.begin(seats.slice(0, 2), 'restaurant', 0, 3)
+  return { ...x, S, seats }
+}
+
+test('START is always a new 100, on every level', () => {
   const { V, enter } = open()
   const { prof } = enter('a')
-  clear(prof, 0), clear(prof, 1), clear(prof, 2)
+  clear(prof, 0)
   solo(V, 'a')
-  prof.run.normals = 55
+  V.seats.get('a').place.setCount(55, 3)
+  assert.equal(left(prof), 62)
   V.message('a', 'home')
-  solo(V, 'a', 3)
-  assert.deepEqual([prof.run.night, prof.run.normals], [3, 90])
-  prof.run.normals = 80
+  assert.equal(left(prof), 100)
+  solo(V, 'a')
+  assert.deepEqual([left(prof), prof.run.night], [100, 0])
   V.message('a', 'home')
-  const back = readProfile(JSON.parse(JSON.stringify(prof))) // through the database
-  assert.deepEqual([back.run.night, back.run.normals, back.runs['restaurant:0'].normals], [3, 80, 55])
-  solo(V, 'a', 0)
-  assert.deepEqual([prof.run.night, prof.run.normals], [0, 55])
-  assert.equal(runOf(prof, 'restaurant', 3).normals, 80)
-  assert.equal(runOf(prof, 'restaurant', 1), null)
+  solo(V, 'a', 1)
+  assert.deepEqual([left(prof), prof.run.night], [100, 1])
 })
 
-test('an old save keeps its run, and what was cleared stays unlocked', () => {
-  const old = { ...newProfile(1), run: { ...newRun(1), normals: 40, boss: 3 }, stats: { ...newProfile(1).stats, clears: 3, nightClears: 1 } }
-  for (const k of ['runs', 'cleared']) delete old[k]
-  delete old.run.map
+test('one count for the whole fight: any knockout lowers it once, Cash goes to those who did it', () => {
+  const { S, got, seats: [a, b] } = pair()
+  ko(S, ['a'])
+  assert.deepEqual([S.left(), left(a.prof), left(b.prof)], [99, 99, 99])
+  assert.deepEqual([a.prof.run.kos, b.prof.run.kos, b.prof.cash], [1, 0, 0])
+  assert.ok(a.prof.cash > 0)
+  assert.deepEqual(got('b', 'count').map((c) => [c.left, c.cash]), [[99, 0]])
+  ko(S, ['a', 'b']) // both had a share: still one
+  assert.deepEqual([S.left(), a.prof.run.kos, b.prof.run.kos], [98, 2, 1])
+})
+
+test('every boss comes once for the team, and the last knockout clears the fight for everybody', () => {
+  const { S, V, got, run, seats: [a, b] } = pair()
+  S.setCount(83, 0)
+  run(0.5)
+  S.bossCheck()
+  run(0.5)
+  assert.deepEqual(S.bosses.map((e) => e.boss), ['biker'])
+  ko(S, ['b'], S.bosses[0])
+  assert.deepEqual([S.team.boss, left(a.prof)], [1, 92])
+  run(1.5)
+  assert.equal(S.bosses.length, 0)
+  S.setCount(1, 10)
+  ko(S, ['a'])
+  for (const id of ['a', 'b']) assert.ok(got(id, 'clear')[0].bonus > 0, id)
+  assert.deepEqual([a.prof.stats.clears, b.prof.stats.clears], [1, 1])
+  assert.ok(unlocked(b.prof, 'restaurant', 1))
+  assert.deepEqual(V.board().f, []) // nobody joins a cleared fight
+  V.message('c', 'go', { fight: S.fid })
+  assert.equal(got('c', 'no').at(-1).why, 'gone')
+  ko(S, ['a'])
+  assert.equal(S.left(), 100) // nothing counts before the next run
+  // The first PLAY AGAIN starts the next 100 for both; the second changes nothing.
+  V.message('b', 'run', { level: 0 })
+  ko(S, ['a'])
+  V.message('a', 'run', { level: 0 })
+  assert.deepEqual([S.left(), left(a.prof), left(b.prof), !!a.prof.run.done], [99, 99, 99, false])
+  assert.equal(V.board().f[0].left, 99)
+})
+
+test('fewer players earn more Cash, by who is really there, and health stays the same', () => {
+  assert.deepEqual([...TEAM_CASH].sort((x, y) => y - x), TEAM_CASH)
+  assert.equal(TEAM_CASH.length, ROOM.fight)
+  const { S, V, seats: [a] } = pair()
+  const earn = () => {
+    const was = a.prof.cash
+    S.cash(S.players.get('a'), 100)
+    return a.prof.cash - was
+  }
+  assert.equal(earn(), 100 * teamCash(2))
+  V.message('c', 'go', { fight: S.fid })
+  assert.equal(earn(), 100 * teamCash(3))
+  V.message('b', 'home'), V.message('c', 'home')
+  assert.equal(earn(), 100 * teamCash(1))
+})
+
+test('the clear bonus follows the usual team size: sending friends away for the last hit gains nothing', () => {
+  const { S, V, got } = pair()
+  Object.assign(S.team, { time: 1000, crowd: 2000 })
+  V.message('b', 'home')
+  S.setCount(1, 10)
+  ko(S, ['a'])
+  assert.equal(got('a', 'clear')[0].bonus, Math.round((CASH.fullClear + CASH.star * 2 + CASH.noKo) * teamCash(2)))
+})
+
+test('joining late: the count of the team, and no clear for nothing', () => {
+  for (const kos of [ROOM.late - 1, ROOM.late]) {
+    const { S, V, got, seats: [a, , c] } = pair()
+    S.setCount(2, 10)
+    V.message('c', 'go', { fight: S.fid })
+    assert.equal(left(c.prof), 2)
+    c.prof.run.kos = kos
+    ko(S, ['a'])
+    ko(S, ['a'])
+    const ok = kos >= ROOM.late
+    assert.equal(!got('c', 'clear')[0].late, ok)
+    assert.deepEqual([a.prof.stats.clears, c.prof.stats.clears, got('c', 'clear')[0].bonus > 0], [1, ok ? 1 : 0, ok])
+    assert.equal(unlocked(c.prof, 'restaurant', 1), ok)
+  }
+})
+
+test('the team fights on when somebody leaves, and knows them when they come back', () => {
+  const { S, V, seats: [a, b] } = pair()
+  ko(S, ['a'])
+  V.message('a', 'home')
+  assert.equal(left(a.prof), 100)
+  ko(S, ['b'])
+  V.message('a', 'go', { fight: S.fid })
+  assert.deepEqual([left(a.prof), left(b.prof), a.prof.run.kos, a.prof.run.late], [98, 98, 1, undefined])
+})
+
+test('the hub hears how far the fights are, but not at every knockout', () => {
+  const { S, got, run } = pair()
+  run(6)
+  const n = got('c', 'bays').length
+  for (let i = 0; i < 4; i++) ko(S, ['a'])
+  run(6)
+  assert.equal(got('c', 'bays').at(-1).f[0].left, 96)
+  assert.ok(got('c', 'bays').length - n <= 2)
+})
+
+test('an old count is dropped, and what was cleared stays unlocked', () => {
+  const old = { ...newProfile(1), cash: 532, run: { ...newRun(1), normals: 40, boss: 3 }, runs: { 'restaurant:0': newRun() }, stats: { ...newProfile(1).stats, clears: 3, nightClears: 1 } }
+  delete old.cleared
   const p = readProfile(old)
-  assert.deepEqual([p.run.map, p.run.night, p.run.normals, p.run.boss], ['restaurant', 1, 40, 3])
+  assert.deepEqual([left(p), p.runs, p.cash], [100, undefined, 532])
   assert.deepEqual(p.cleared, { 'restaurant:0': 2, 'restaurant:1': 1 })
   assert.deepEqual([0, 1, 2, 3].map((l) => unlocked(p, 'restaurant', l)), [true, true, true, false])
-  const wild = readProfile({ run: { night: 99, map: '__proto__' }, runs: { 'restaurant:0': 5, 'restaurant:2': { night: 1, normals: 3 }, evil: {} }, cleared: { 'restaurant:0': 'x', evil: 4 } })
-  assert.deepEqual([wild.run.night, wild.run.map, wild.runs, wild.cleared], [3, 'restaurant', {}, {}])
+  assert.deepEqual(readProfile({ run: 5, cleared: { 'restaurant:0': 'x', evil: 4 } }).cleared, {})
 })
 
-test('Cash, count, a broken weapon and cooldowns stay with the player', () => {
+test('Cash, a broken weapon and cooldowns stay with the player', () => {
   const { V, enter, run } = open()
   const prof = newProfile(1)
   const seat = enter('a', prof)
@@ -184,7 +295,6 @@ test('Cash, count, a broken weapon and cooldowns stay with the player', () => {
   assert.deepEqual([prof.cash, prof.powers.nuke], [3500, 1])
   solo(V, 'a')
   const p = V.player('a')
-  p.prof.run.normals = 62
   p.ownBack = seat.place.t + 40
   p.ownDur = 0
   V.message('a', 'use', { id: 'nuke' })
@@ -193,7 +303,6 @@ test('Cash, count, a broken weapon and cooldowns stay with the player', () => {
   assert.equal(V.player('a').prof, prof)
   solo(V, 'a')
   const q = V.player('a')
-  assert.equal(q.prof.run.normals, 62)
   assert.ok(q.ownBack - seat.place.t > 38 && q.cd.nuke - seat.place.t > 100)
   run(1)
 })
@@ -207,14 +316,13 @@ test('nobody leaves while knocked out; a cleared level opens the next one and st
   V.message('a', 'home')
   assert.equal(got('a', 'no')[0].why, 'out')
   p.st = 'play'
-  Object.assign(p.prof.run, { normals: 0, boss: 10, cash: 500 })
+  p.prof.run.cash = 500
   assert.equal(unlocked(seat.prof, 'restaurant', 1), false)
-  seat.place.fullClear(p)
+  seat.place.clear()
   assert.equal(unlocked(seat.prof, 'restaurant', 1), true)
   V.message('a', 'run', { level: 2 }) // not unlocked yet: the same level again
   assert.deepEqual([seat.prof.run.night, seat.prof.run.normals], [0, 90])
-  Object.assign(p.prof.run, { normals: 0, boss: 10 })
-  seat.place.fullClear(p)
+  seat.place.clear()
   V.message('a', 'run', { level: 1 })
   assert.deepEqual([seat.prof.run.night, seat.prof.run.normals, seat.place.lv], [1, 90, 1])
   assert.ok(V.doubleRun('a') > 0)

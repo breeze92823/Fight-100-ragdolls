@@ -1,6 +1,6 @@
 // The start window: choose a map, then players and difficulty; or join a fight that is going on.
-import { LEVELS } from '../shared/balance.js'
-import { runLeft, runOf, started, unlocked } from '../shared/economy.js'
+import { LEVELS, teamCash } from '../shared/balance.js'
+import { unlocked } from '../shared/economy.js'
 import { MAPS, SIZES } from '../shared/maps.js'
 import { button, el } from './dom.js'
 import { LEVEL_ART, LOCK, MAP_ART } from './mapart.js'
@@ -35,11 +35,9 @@ export class StartWin {
     this.w.refresh()
   }
   maps() {
-    const p = this.w.p
     const cards = MAPS.map((m) => {
-      const runs = LEVELS.map((_, l) => runOf(p, m.id, l)).filter(started)
       const c = button('map' + (m.ready ? '' : '.locked'), { title: m.name }, () => m.ready && this.go({ map: m.id, page: 'setup' }))
-      c.append(el('span.art', { html: MAP_ART[m.id] }), ...(m.ready ? [] : [el('span.lock', { html: LOCK }), el('i', { text: 'COMING SOON' })]), ...(runs.length ? [el('em', { text: `CONTINUE: ${Math.min(...runs.map(runLeft))} LEFT` })] : []), el('b', { text: m.name }))
+      c.append(el('span.art', { html: MAP_ART[m.id] }), ...(m.ready ? [] : [el('span.lock', { html: LOCK }), el('i', { text: 'COMING SOON' })]), el('b', { text: m.name }))
       return c
     })
     return [this.w.head('SELECT MAP', LEVEL_ART[0]), el('div.wbody', {}, el('div.maps', {}, cards), ...this.running())]
@@ -52,30 +50,28 @@ export class StartWin {
     if (!list.length) return []
     return [el('h3', { text: 'Join a fight' }), ...list.slice(0, 8).map((f) => {
       const ok = unlocked(p, f.map, f.level)
-      return el('div.item', {}, el('span.big', { html: LEVEL_ART[f.level] }), el('div.it', {}, el('b', { text: LEVELS[f.level].name + (f.pal.length ? '  with your friend' + (f.pal.length > 1 ? 's' : '') : '') }), el('p', { text: (f.pal.length ? f.pal : f.who.map(([n]) => n)).slice(0, 3).join(', ') })), button('buyb' + (ok ? '' : '.off'), { text: ok ? `JOIN ${f.n}/${f.max}` : 'LOCKED' }, () => this.w.o.join(f.id)))
+      return el('div.item', {}, el('span.big', { html: LEVEL_ART[f.level] }), el('div.it', {}, el('b', { text: LEVELS[f.level].name + (f.pal.length ? '  with your friend' + (f.pal.length > 1 ? 's' : '') : '') }), el('p', { text: (f.pal.length ? f.pal : f.who.map(([n]) => n)).slice(0, 3).join(', ') + `  ·  ${f.left} left` })), button('buyb' + (ok ? '' : '.off'), { text: ok ? `JOIN ${f.n}/${f.max}` : 'LOCKED' }, () => this.w.o.join(f.id)))
     })]
   }
   setup() {
     const p = this.w.p
     const { map, level, size } = this.sel
     const offline = this.w.g.session.offline
-    const run = runOf(p, map, level)
     const back = button('back', { text: '<', title: 'Back to the maps' }, () => this.go({ page: 'map' }))
     const head = this.w.head(MAPS.find((m) => m.id === map).name, '')
     head.firstChild.replaceWith(back)
-    const sizes = SIZES.map((n) => button('num' + (n === size ? '.on' : '') + (offline && n > 1 ? '.off' : ''), { text: n, title: `${n} player${n > 1 ? 's' : ''}` }, () => this.go({ size: n })))
+    const sizes = SIZES.map((n) => button('num' + (n === size ? '.on' : '') + (offline && n > 1 ? '.off' : ''), { title: `${n} player${n > 1 ? 's' : ''}, Cash x${teamCash(n)}` }, () => this.go({ size: n })))
+    sizes.forEach((b, i) => b.append(SIZES[i], el('i', { text: `Cash x${teamCash(SIZES[i])}` })))
     const levels = LEVELS.map((l, i) => {
       const ok = unlocked(p, map, i)
-      const r = runOf(p, map, i)
       const b = button('lvl.l' + i + (i === level ? '.on' : '') + (ok ? '' : '.off'), { title: l.name }, () => this.go({ level: i }))
-      b.append(el('span.f', { html: ok ? LEVEL_ART[i] : LOCK }), el('span.n', {}, el('b', { text: l.name.toUpperCase() }), el('i', { text: !ok ? `Clear ${LEVELS[i - 1].name}` : started(r) ? `${runLeft(r)} left` : l.cash > 1 ? `Cash x${l.cash}` : 'New run' })))
+      b.append(el('span.f', { html: ok ? LEVEL_ART[i] : LOCK }), el('span.n', {}, el('b', { text: l.name.toUpperCase() }), el('i', { text: !ok ? `Clear ${LEVELS[i - 1].name}` : `Cash x${l.cash}` })))
       return b
     })
-    const text = started(run) ? `CONTINUE, ${runLeft(run)} LEFT` : 'START'
     return [
       head,
-      el('div.wbody', {}, el('h4', { text: offline ? 'PLAYERS (more than one only online)' : 'PLAYERS' }), el('div.nums', {}, sizes), el('h4', { text: 'DIFFICULTY' }), el('div.lvls', {}, levels), size > 1 ? el('p.note', { text: `Others have 15 seconds to walk to your door. Then the fight starts, also with fewer players.` }) : null),
-      el('div.wfoot', {}, button('bigb.go', { text }, () => {
+      el('div.wbody', {}, el('h4', { text: offline ? 'PLAYERS (more than one only online)' : 'PLAYERS' }), el('div.nums', {}, sizes), el('h4', { text: 'DIFFICULTY' }), el('div.lvls', {}, levels), size > 1 ? el('p.note', { text: `Others have 15 seconds to walk to your door. Then the fight starts, also with fewer players. You all clear the same 100 together. Fewer players in the fight, more Cash for each knockout.` }) : null),
+      el('div.wfoot', {}, button('bigb.go', { text: 'START' }, () => {
         try {
           localStorage.setItem(STORE, JSON.stringify({ map, level, size }))
         } catch {

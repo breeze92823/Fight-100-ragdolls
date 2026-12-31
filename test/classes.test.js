@@ -116,7 +116,7 @@ test('class bonuses, and a class is changed only in the hub', () => {
   const s = V.seats.get('a').place
   const before = prof.cash
   for (let i = 0; i < 100; i++) s.cash(V.player('a'), 1)
-  assert.equal(prof.cash - before, 108)
+  assert.equal(prof.cash - before, 216) // 8% more, and alone everything pays double
   // The first way back gives a key, once. A double tap opens one crate.
   prof.stats.kos = 1
   V.message('a', 'home')

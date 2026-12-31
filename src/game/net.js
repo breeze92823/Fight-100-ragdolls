@@ -91,8 +91,9 @@ export class Net {
     this.id = room.sessionId
     const colyseusId = room.roomId
     this.lastRoom = relay ? `${relay}~${colyseusId}` : colyseusId
-    // A short drop: the SDK takes the same seat again by itself (the server keeps it ROOM.reconnect s).
-    Object.assign(room.reconnection ?? {}, { minUptime: 1500, maxRetries: 12, maxDelay: 3000 })
+    // A short drop: the SDK takes the same seat again by itself (the server keeps it ROOM.reconnect s;
+    // 45 tries of at most 3 s cover that).
+    Object.assign(room.reconnection ?? {}, { minUptime: 1500, maxRetries: 45, maxDelay: 3000 })
     room.onDrop?.(() => this.onState?.('lost'))
     room.onReconnect?.(() => this.onState?.('back'))
     return new Promise((resolve, reject) => {

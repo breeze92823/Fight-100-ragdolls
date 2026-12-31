@@ -72,9 +72,8 @@ test("the browser's prediction equals the stage's result", () => {
   const seen = []
   const S = stage((t, d) => t === 'hit' && seen.push(d))
   const prof = newProfile(1)
-  prof.run.normals = 60
-  prof.run.boss = 2
   const p = S.join('a', { profile: prof })
+  S.setCount(60, 2)
   p.safe = 1e9
   const e = [...S.enemies.values()].find((q) => !q.boss)
   const copy = { id: e.id, hits: 0, teeth: 255, inj: 0, ...freshHp(e.seed, left(prof), 0, false) }

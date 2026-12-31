@@ -172,14 +172,13 @@ export class Game {
     if (w.hold === -1) (this.me.hold = -1), this.hands.hold(this.me.weapon)
     else if (w.hold) this.takeThing(w.hold)
     else this.hands.hold('')
-    player.frozen = this.me.st === 'out'
+    player.frozen = this.locked || this.me.st === 'out'
     this.hud.health(this.me.hp, true)
     for (const e of w.enemies) if (e.boss && e.st !== 'ko' && e.hpMax !== 100) this.boss = this.dolls.get(e.id)
     this.e_event({ id: w.event, on: w.event ? 1 : 0, quiet: true })
     this.worldReady?.()
   }
   e_profile(p) {
-    const first = !this.profile
     this.profile = p
     this.me.weapon = p.weapon
     this.ownBack = this.time + p.own1.back
@@ -190,7 +189,7 @@ export class Game {
     this.avatar?.setHat(hatOf(lookOf(p)))
     this.view.places.get('hub')?.house?.setClass?.(p.cls)
     this.hud.setProfile(p, this)
-    if (first) this.hud.count(left(p))
+    this.hud.count(left(p), true)
   }
   paintGoo() {
     const c = this.gooKnob ?? COSMETICS.goo[this.profile?.eq.goo]?.v ?? '#a24bf0'
@@ -819,7 +818,7 @@ export class Game {
   e_backin(b) {
     this.me.st = 'play'
     this.me.hp = b.hp
-    player.frozen = false
+    player.frozen = this.locked // a window may be open
     placePlayer(b.x, this.layout.floorY(b.x, b.z) + 0.02, b.z)
     setPitch(0)
     this.hud.health(b.hp, true)
@@ -1084,7 +1083,7 @@ export class Game {
     this.fin = null
     setShot(null)
     this.hud.cinema(false)
-    player.frozen = this.me.st !== 'play'
+    player.frozen = this.locked || this.me.st !== 'play'
     if (this.avatar) this.avatar.show = !isFirstPerson()
     this.ownModel(this.mine, isFirstPerson() ? '' : this.me.hold === -1 ? this.me.weapon : '')
   }

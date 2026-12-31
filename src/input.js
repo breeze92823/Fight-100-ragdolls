@@ -26,7 +26,7 @@ export const isLocked = () => !!canvas && document.pointerLockElement === canvas
 // In the hub the mouse stays free for the buttons: dragging turns the view.
 export const allowLock = (on) => (lockable = on)
 export function requestLock() {
-  if (!canvas || !lockable || isLocked() || freeMouse || inputState.device === 'touch') return
+  if (!canvas || !lockable || !enabled() || isLocked() || freeMouse || inputState.device === 'touch') return
   try {
     const r = canvas.requestPointerLock?.()
     if (r instanceof Promise) r.catch(() => {})
@@ -59,11 +59,14 @@ export function clearInput() {
   recompute()
 }
 
-// showMenu: Escape. canPlay(): false while a window is open.
+// showMenu: Escape. canPlay(): false while a window, an ad or the knockout screen is open; then the
+// cursor stays free and the mouse never turns the view.
 export function install(showMenu, canvasEl, canPlay) {
   canvas = canvasEl
   enabled = canPlay
   let dragging = false
+  // The browser grants the lock a little later: a window may have opened in the meantime.
+  document.addEventListener('pointerlockchange', () => (!enabled() || !lockable || freeMouse) && releaseLock())
   window.addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLInputElement || e.ctrlKey || e.metaKey || e.altKey) return
     if (e.code === 'Space' || e.code === 'Tab' || e.code.startsWith('Arrow')) e.preventDefault()

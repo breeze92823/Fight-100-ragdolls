@@ -26,22 +26,6 @@ export function createVideos({ session, hud, bloxity, game, windows }) {
     hud.toast(wait() ? `Next video in ${wait()} s` : NO)
     if (back && game.me.st === 'play') windows().open('shop')
   }
-  // A small card now and then, only at a calm moment and only when Bloxity says so.
-  let card = null
-  setInterval(async () => {
-    if (card || game.peace || session.offline || !bloxity.adsReady() || windows().isOpen || game.me.st !== 'play' || game.heat > 0.15 || wait() || document.hidden) return
-    const c = await bloxity.videoConfig()
-    if (c?.items) config(c)
-    if (!items?.some((i) => !mine(i)) || c?.popup?.enabled === false || !(await bloxity.takePopupTurn())) return
-    const list = (items ?? []).filter((i) => !mine(i))
-    const it = list.sort((a, b) => (game.profile.video[b.id] ?? 0) - (game.profile.video[a.id] ?? 0))[0]
-    if (!it) return
-    const close = (told) => (card?.remove(), (card = null), told && bloxity.popupDismissed())
-    card = el('div.offer', {}, el('b', { text: it.name + ' FREE!' }), el('span', { text: `${game.profile.video[it.id] ?? 0}/${it.videos} videos` }), button('buyb', { text: '▶ WATCH' }, () => (close(false), item(it.id))), button('x', { text: '×', title: 'Close' }, () => close(true)))
-    card.prepend(pic(it.id))
-    hud.root.querySelector('.right').append(card)
-    setTimeout(() => close(false), (c?.popup?.showSec ?? 12) * 1000)
-  }, 10_000)
   game.e_doubled = (d) => {
     windows().doubled = d.cash > 0
     hud.toast(d.cash ? `Cash doubled! +$${d.cash.toLocaleString('en-US')}` : 'That did not work. Nothing was used.')

@@ -11,7 +11,7 @@ export function run(skill = 'average', seed = 1, night = 0, maxMin = 150, onEven
   const bots = new Map()
   const S = new Stage(RESTAURANT, { send: (id, t, d) => (bots.get(id)?.hear(t, d), onEvent?.(t, d)) }, { seed, now: () => now })
   const prof = newProfile(now)
-  prof.run.night = night
+  S.lv = night
   prof.cls = cls
   const p = S.join('bot', { name: 'Bot', profile: prof })
   const bot = new Bot(S, 'bot', skill, seed * 7 + 1)

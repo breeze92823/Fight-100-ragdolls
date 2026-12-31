@@ -238,8 +238,9 @@ export class Windows {
   // Back to the hub: asked once, because a fight goes on without us.
   leave() {
     const p = this.p
-    const keep = this.g.saved ? 'Your count is saved.' : 'Your count stays while this page is open.'
-    return [this.head('BACK TO THE HUB?', ICON.door), el('div.wbody.center', {}, el('p.note', { text: `${left(p)} left to go. ${keep}` })), el('div.wfoot', {}, button('bigb.stay', { text: 'KEEP FIGHTING' }, () => this.close()), button('bigb', { text: 'LEAVE' }, () => this.o.home()))]
+    const end = this.g.others.size ? 'Your team fights on without you.' : 'This fight ends.'
+    const keep = this.g.saved ? 'Your Cash, items and level are saved.' : 'Your Cash, items and level stay while this page is open.'
+    return [this.head('BACK TO THE HUB?', ICON.door), el('div.wbody.center', {}, el('p.note', { text: `${left(p)} left to go. ${end} Your next START begins at 100 again. ${keep}` })), el('div.wfoot', {}, button('bigb.stay', { text: 'KEEP FIGHTING' }, () => this.close()), button('bigb', { text: 'LEAVE' }, () => this.o.home()))]
   }
 
   results() {
@@ -248,7 +249,7 @@ export class Windows {
     const best = this.p.stats.fastest
     return [el('div.whead.win', {}, el('h2', { text: r.night ? `${LEVELS[r.night].name.toUpperCase()} CLEARED!` : 'RESTAURANT CLEARED!' })), el('div.wbody', {},
       el('div.stars', {}, [1, 2, 3].map((i) => el('i' + (i <= r.stars ? '.on' : ''), { html: ICON.star }))),
-      el('p.note', { text: 'Stars: finish · 3 knockouts or fewer against you · 8 goals done' }),
+      el('p.note', { text: r.late ? `You joined late: ${r.need} knockouts are needed for the bonus and the next difficulty. You keep the Cash you earned.` : 'Stars: finish · 3 knockouts or fewer against you · 8 goals done' }),
       el('div.rows', {}, row('Time', time(r.time)), row('Fastest', time(best)), row('Best combo', 'x' + r.best), row('Teeth knocked out', r.teeth), row('Favourite weapon', r.fav === 'fists' ? 'Bare hands' : OBJ[r.fav]?.name ?? r.fav), row('Longest throw', r.far.toFixed(1) + ' m'), row('Most in one hit', r.multi), row('Times knocked out', r.outs)),
       el('div.total', {}, el('span', { text: 'Bonus ' + money(r.bonus) }), el('b', { text: 'Earned this run ' + money(r.cash) }))),
       el('div.wfoot', {}, this.o.videos.ready() && !this.doubled ? button('bigb.vid', { text: '▶ DOUBLE THE CASH' }, () => this.o.videos.double()) : null, button('bigb', { text: 'PLAY AGAIN' }, () => this.o.again(r.night)), LEVELS[r.night + 1] && !this.g.others.size && unlocked(this.p, 'restaurant', r.night + 1) ? button('bigb.night', { text: LEVELS[r.night + 1].name.toUpperCase() }, () => this.o.again(r.night + 1)) : null, button('bigb.stay', { text: 'BACK TO THE HUB' }, () => this.o.home()))]

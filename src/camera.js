@@ -62,7 +62,8 @@ onModeChanged((mode) => {
 
 export function update(camera, dt, o = {}) {
   time += dt
-  if (!player.frozen || o.canLook) {
+  if (o.still) inputState.zoom = 0 // a window has the mouse
+  else if (!player.frozen) {
     state.yaw -= inputState.look.dx * CAMERA.lookSensitivity * sensitivity
     state.pitch += inputState.look.dy * CAMERA.lookSensitivity * sensitivity
   }

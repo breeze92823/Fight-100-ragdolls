@@ -131,12 +131,11 @@ export function install({ game, view, session, hud, windows, audio, tick, travel
     }
   }
   function setLeft(n) {
-    const r = P().prof.run
-    r.boss = BOSSES.filter((b) => b.at > n).length
-    r.normals = n - (10 - r.boss)
+    const boss = BOSSES.filter((b) => b.at > n).length
+    S().setCount(n - (10 - boss), boss)
     for (const b of S().bosses) S().enemies.delete(b.id)
     S().bosses.length = S().queue.length = 0
-    S().bossCheck(P())
+    S().bossCheck()
     S().sendAll(P())
     hud.count(left(P().prof))
   }

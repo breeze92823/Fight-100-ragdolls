@@ -55,7 +55,7 @@ export class HubHud {
     this.hint.append(...this.hintT)
     this.edge = el('div.edge', { html: ICON.arrow })
     this.keys = el('div.hkeys', {}, KEYS.map(([id, t, k]) => el('p.h-hub-' + id, {}, el('span', { text: t }), el('b.key', { text: k }))))
-    this.bayTags = HUB_BAYS.map(() => el('div.bayl', {}, el('b')))
+    this.bayTags = HUB_BAYS.map(() => el('div.bayl', {}, el('i'), el('b')))
     // At an open door: how long until it starts, who is there
     this.nowB = button('bigb.go', { text: 'START NOW' }, () => actions.now())
     this.wait = el('div.wait', {}, (this.waitT = el('b')), (this.waitN = el('span')), el('div.wb', {}, this.nowB, button('bigb.stay', { text: 'LEAVE' }, () => actions.quit())))
@@ -128,7 +128,7 @@ export class HubHud {
   update(dt, g, camera, put) {
     if (!this.on) return null
     const q = this.waiting(g)
-    if (!!q !== !!this.isWaiting) this.root.classList.toggle('waiting', (this.isWaiting = !!q)), this.act.waited?.()
+    if (!!q !== !!this.isWaiting) this.root.classList.toggle('waiting', (this.isWaiting = !!q))
     if (q) {
       const t = `STARTING IN ${Math.ceil(this.rest(g, q))}`
       const n = `${q.who.length} of ${q.size} players  ·  ${LEVELS[q.level].name}`
@@ -141,8 +141,10 @@ export class HubHud {
       const b = HUB_BAYS[k]
       if (!put(e, v.set(b.x, 2.1, b.z - 1.6), 1)) return e.classList.remove('on')
       const q = g.board.b[k]
-      const text = q?.st === 'open' ? `${q.who.length}/${q.size}  ${Math.ceil(this.rest(g, q))} s` : ''
-      if (e.t !== text) (e.firstChild.textContent = e.t = text), (e.firstChild.style.visibility = text ? '' : 'hidden')
+      // Whose fight it is, how hard, how many are there and how long it waits
+      const text = q?.st === 'open' ? `${LEVELS[q.level].name}  ${q.who.length}/${q.size}  ${Math.ceil(this.rest(g, q))} s` : ''
+      const who = !text ? '' : q.who[0] === g.id ? 'YOUR FIGHT' : `${q.by}'s fight`
+      if (e.t !== who + text) (e.t = who + text), (e.firstChild.textContent = who), (e.lastChild.textContent = text), (e.style.visibility = text ? '' : 'hidden')
     })
     if ((this.t = (this.t ?? 0) - dt) <= 0) (this.t = 0.4), this.refresh(g)
     // The arrow at the edge: only while the target is out of view

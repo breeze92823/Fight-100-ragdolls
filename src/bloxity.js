@@ -29,7 +29,6 @@ const emoteListeners = new Set()
 const chatListeners = new Set()
 const breakListeners = new Set()
 const lockListeners = new Set()
-let inBreak = false
 
 // The boards of src/platform/reports.ts on the server; defining them shows the trophy button.
 const BOARDS = [
@@ -162,8 +161,9 @@ export function init() {
     quiet(() => SDK.game.registerFeature?.('emotes'))
     quiet(() => SDK.game.registerFeature?.('walks'))
     quiet(() => SDK.leaderboard?.define?.(BOARDS))
-    quiet(() => SDK.ads?.declareScreens?.({ menu: { slots: [{ position: 'middle-right', sizes: ['160x600', '300x250'] }] }, lobby: {}, results: {}, panel: {}, gameplay: {} })) // menu = the hub, lobby = waiting at a door; gameplay banners stay off
-    quiet(() => unsubscribers.push(SDK.ads?.onBreakStart?.(() => ((inBreak = true), emit(breakListeners, true))), SDK.ads?.onBreakEnd?.(() => ((inBreak = false), emit(breakListeners, false)))))
+    // No SDK.ads.screen, declareScreens or deathScreen anywhere: those let Bloxity draw banners and play
+    // video ads. The only videos are the ones a player taps on.
+    quiet(() => unsubscribers.push(SDK.ads?.onBreakStart?.(() => emit(breakListeners, true)), SDK.ads?.onBreakEnd?.(() => emit(breakListeners, false))))
     quiet(() => unsubscribers.push(SDK.chat?.onMessage?.((m) => emit(chatListeners, m, SDK.chat.bubbleText?.(m) ?? m.text, SDK.chat.bubbleSeconds ?? 4))))
     SDK.game.loadingStep(`Loading ${GAME_TITLE}`)
 
@@ -439,25 +439,10 @@ export const playerJoined = (name) => quiet(() => sdk()?.game.playerJoined?.(nam
 // from Bloxity. See "Play with friends" in the docs.
 export const wantsPrivateRoom = () => false
 
-// --- Screens, death and videos ---------------------------------------------------------------------
-let screenNow = ''
-// skip: banner positions the game needs for itself on this screen.
-export function screen(type, skip) {
-  if (screenNow === type) return
-  screenNow = type
-  quiet(() => (skip ? sdk()?.ads?.screen?.(type, { skip }) : sdk()?.ads?.screen?.(type)))
-}
-export const isBreak = () => inBreak
-
-// { onCountdown(fn), respawn() } or null outside Bloxity.
-export function deathShow() {
-  return quiet(() => sdk()?.deathScreen?.show?.()) ?? null
-}
-export const deathHide = () => quiet(() => sdk()?.deathScreen?.hide?.())
-
+// --- Videos a player chooses to watch ---------------------------------------------------------------
 let revivesUsed = 0
 export const newRun = () => (revivesUsed = 0)
-// What Bloxity's admins allow right now: revives, video items, popup. Never hard-code any of it.
+// What Bloxity's admins allow right now: revives, video items. Never hard-code any of it.
 export const videoConfig = async () => {
   try {
     return (await sdk()?.videoRewards?.getConfig?.()) ?? null
@@ -488,9 +473,3 @@ export async function watchReward(placement) {
   const r = await Promise.resolve(quiet(() => sdk()?.ads?.showRewarded?.(placement))).catch(() => null)
   return r?.status === 'completed' && r.rewardToken ? r.rewardToken : null
 }
-// Bloxity decides how often the offer popup may show; true counts as one shown.
-export async function takePopupTurn() {
-  const r = await Promise.resolve(quiet(() => sdk()?.videoRewards?.takePopupTurn?.())).catch(() => false)
-  return r === true
-}
-export const popupDismissed = () => quiet(() => sdk()?.videoRewards?.popupDismissed?.())
