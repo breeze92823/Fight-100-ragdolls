@@ -68,6 +68,7 @@ export class HubHud {
     this.on = on
     on ? this.goal.append(this.hud.card) : this.hud.right.prepend(this.hud.card)
     if (!on) for (const e of this.bayTags) e.classList.remove('on')
+    if (!on && this.isWaiting) this.root.classList.toggle('waiting', (this.isWaiting = false))
     this.t = 0
   }
   showKeys(n) {
@@ -127,7 +128,7 @@ export class HubHud {
   update(dt, g, camera, put) {
     if (!this.on) return null
     const q = this.waiting(g)
-    if (!!q !== this.isWaiting) this.root.classList.toggle('waiting', (this.isWaiting = !!q))
+    if (!!q !== !!this.isWaiting) this.root.classList.toggle('waiting', (this.isWaiting = !!q)), this.act.waited?.()
     if (q) {
       const t = `STARTING IN ${Math.ceil(this.rest(g, q))}`
       const n = `${q.who.length} of ${q.size} players  ·  ${LEVELS[q.level].name}`

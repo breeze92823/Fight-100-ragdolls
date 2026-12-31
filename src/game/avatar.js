@@ -160,6 +160,8 @@ export class Avatar {
     const k = RIG_HEIGHT / PLAYER_DIMS.height
     m.scale.setScalar(k * 1.02)
     if (id === 'pot') m.rotation.z = Math.PI, m.position.y = 0.52 * k
+    // The avatar's head is a block of 1.6 x 1.62 units, wider than a ragdoll's: this gear is fitted to it.
+    else if (id === 'santa' || id.startsWith('class:')) m.scale.set(4.3, 3.88, 4.3)
     else m.position.y = 0.02 * k
     m.castShadow = true
     head.add(m)

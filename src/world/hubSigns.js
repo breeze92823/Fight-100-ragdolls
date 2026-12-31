@@ -139,15 +139,16 @@ export function buildSigns(list) {
   return m
 }
 
-// The leaderboards. draw({ kos: [{ name, score }], ... }) may be called whenever new numbers arrive.
+// The leaderboards, and the name under the statue. draw({ kos: [{ name, score }], ... }) may be called whenever new numbers arrive.
 export const BOARD_TITLES = { kos: 'KNOCKOUTS', week: 'THIS WEEK', teeth: 'TEETH', fastest: 'FASTEST' }
-export function buildBoards(places) {
+export function buildBoards(places, plate) {
   const W = 400
   const H = 512
   const ids = places.map((p) => p.id)
   const c = document.createElement('canvas')
   c.width = W * 2
-  c.height = H * 2
+  const P = 96 // the strip for the plate
+  c.height = H * 2 + P
   const x = c.getContext('2d')
   const t = texture(c)
   const draw = (data = {}) => {
@@ -175,10 +176,17 @@ export function buildBoards(places) {
       }
       x.restore()
     })
+    x.fillStyle = INK
+    x.fillRect(0, H * 2, W * 2, P)
+    x.strokeStyle = '#ffc531'
+    x.lineWidth = 8
+    x.strokeRect(5, H * 2 + 5, W * 2 - 10, P - 10)
+    words(x, data.week?.[0]?.name.toUpperCase() ?? 'THIS COULD BE YOU', W, H * 2 + P / 2, W * 1.8, 58, { fill: '#ffd23d' })
     t.needsUpdate = true
   }
   draw()
-  const m = quads(places.map((p, i) => [p.x, p.y, p.z, p.a, p.w, p.h, (i % 2) / 2, Math.floor(i / 2) / 2, (i % 2) / 2 + 0.5, Math.floor(i / 2) / 2 + 0.5]), new MeshBasicMaterial({ map: t, toneMapped: false, fog: false }))
+  const v = H / c.height
+  const m = quads([...places.map((p, i) => [p.x, p.y, p.z, p.a, p.w, p.h, (i % 2) / 2, Math.floor(i / 2) * v, (i % 2) / 2 + 0.5, (Math.floor(i / 2) + 1) * v]), [plate.x, plate.y, plate.z, plate.a, plate.w, plate.h, 0, 2 * v, 1, 1]], new MeshBasicMaterial({ map: t, toneMapped: false, fog: false }))
   m.name = 'boards'
   return { mesh: m, draw }
 }

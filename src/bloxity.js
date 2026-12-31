@@ -336,6 +336,16 @@ export function updateRoom(roomId) {
   }
 }
 
+// The first places of a board: [{ name, score }], or null when nobody can answer.
+export async function topOf(board, limit = 8) {
+  try {
+    const s = await sdk()?.leaderboard?.getTop?.(board, { limit })
+    return Array.isArray(s?.rows) ? s.rows.map((r) => ({ name: String(r.displayName || r.username || 'Player').slice(0, 20), score: Number(r.score) || 0 })) : null
+  } catch {
+    return null
+  }
+}
+
 // --- Portal -----------------------------------------------------------
 export function showMenu() {
   try {

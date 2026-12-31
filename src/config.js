@@ -82,6 +82,9 @@ export function graphicsPreset(name) {
 
 if (COARSE_POINTER) PHYSICS.fixedStep = 1 / 45
 // Players drawn with their full avatar, ourselves included; the others are simple figures.
+// The leaderboards in the hub's 3D world. Bloxity's docs forbid a leaderboard button and say nothing about
+// boards in the world: set to false to take them (and the statue) away.
+export const HUB_BOARDS = true
 export const AVATARS = COARSE_POINTER ? 4 : 10
 
 // --- Touch controls (touch.js) --------------------------------------------------

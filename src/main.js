@@ -5,7 +5,7 @@ import * as bloxity from './bloxity.js'
 import * as audio from './audio/audio.js'
 import { player, createPlayerBody, interpolate, placePlayer } from './player.js'
 import { getYaw, setCameraSensitivity, update as updateCamera } from './camera.js'
-import { COARSE_POINTER, DEV_SERVER, REDUCED_MOTION, START_MODE } from './config.js'
+import { COARSE_POINTER, DEV_SERVER, HUB_BOARDS, REDUCED_MOTION, START_MODE } from './config.js'
 import { addBox as fixedBox, initPhysics, stepPhysics } from './engine/physics.js'
 import { View } from './engine/view.js'
 import { Game } from './game/game.js'
@@ -17,12 +17,13 @@ import { isFirstPerson, onModeChanged, setMode, toggleMode } from './modes.js'
 import { CEILING, footprint, GYM, RESTAURANT, wallBoxes } from './shared/layout.js'
 import { PRICES } from './shared/balance.js'
 import { left, WEAPONS } from './shared/economy.js'
+import { BOARD_TITLES } from './world/hubSigns.js'
 import { CLASSES } from './shared/classes.js'
 import { PACKS } from './shared/offers.js'
 import { bayAt, HUB, HUB_BAYS } from './shared/hubLayout.js'
 import { installTouch } from './touch.js'
 import { Door } from './ui/door.js'
-import { el } from './ui/dom.js'
+import { el, time as clock } from './ui/dom.js'
 import { Hud } from './ui/hud.js'
 import { Windows } from './ui/windows.js'
 import { createVideos } from './game/videos.js'
@@ -95,7 +96,7 @@ let boardWas = ''
 let net = null
 function screenNow() {
   if (windows.isOpen) bloxity.screen(windows.open_ === 'results' ? 'results' : 'panel')
-  else if (game.peace) bloxity.screen('menu', NO_ADS)
+  else if (game.peace) bloxity.screen(hud.hub.isWaiting ? 'lobby' : 'menu', NO_ADS)
   else bloxity.screen('gameplay')
 }
 function signals() {
@@ -151,6 +152,7 @@ const hud = new Hud({
   play: () => play(),
   now: () => session.send('now'),
   keys: () => windows.open('keys'),
+  waited: () => started && screenNow(),
   quit: () => session.send('quit'),
   leave: () => windows.open('leave'),
 })
@@ -446,6 +448,19 @@ if (!gym && (DEV_SERVER || bloxity.canResolveServer())) {
 // the hub in any case.
 if (!view.shown) enterPlace(gym ? 'gym' : 'hub')
 say('Order up!', 1)
+
+// The leaderboards on the hub's wall: read at most once a minute, and only while somebody is there.
+let boardsAt = -1e9
+async function boards() {
+  if (!HUB_BOARDS || !game.peace || document.hidden || performance.now() - boardsAt < 60_000) return
+  boardsAt = performance.now()
+  const got = await Promise.all(Object.keys(BOARD_TITLES).map(async (id) => [id, await bloxity.topOf(id)]))
+  if (got.every(([, l]) => !l)) return
+  const say = (id, n) => (id === 'fastest' ? clock(n / 1000) : Math.round(n).toLocaleString('en-US'))
+  view.places.get('hub')?.house?.boards(Object.fromEntries(got.map(([id, l]) => [id, (l ?? []).map((r) => ({ name: r.name, score: say(id, r.score) }))])))
+}
+setInterval(boards, 5000)
+void boards()
 
 let last = performance.now()
 let frames = 0

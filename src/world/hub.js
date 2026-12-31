@@ -6,7 +6,7 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, RepeatWrapping, SRGBColorSpace, Color } from 'three'
 import { HUB_BAYS, HUB_H, HUB_PROPS, HUB_STANDS } from '../shared/hubLayout.js'
 import { eventNow } from '../shared/offers.js'
-import { COARSE_POINTER } from '../config.js'
+import { COARSE_POINTER, HUB_BOARDS } from '../config.js'
 import { buildBoards, buildSigns } from './hubSigns.js'
 import * as ST from './hubStands.js'
 import { detail, Kit, solidMaterial } from './kit.js'
@@ -108,8 +108,8 @@ export function* hubSteps(parent, layout) {
   const event = eventNow(Date.now())
   place(event ? ST.eventFoot : ST.mapStand, -6, 7.2, event ? 2.6 : 2.15)
   place(ST.packFoot, 6, 7.2)
-  for (const s of HUB_STANDS) if (s.id.startsWith('b-')) place(ST.boardFrame, s.solid[0][0], z1 - W, PI)
-  place(ST.statue, 0, 12.1, PI)
+  for (const s of HUB_STANDS) if (HUB_BOARDS && s.id.startsWith('b-')) place(ST.boardFrame, s.solid[0][0], z1 - W, PI)
+  if (HUB_BOARDS) place(ST.statue, 0, 12.1, PI)
   for (const b of HUB_BAYS) place(ST.bay, b.x, z0 + W)
   for (const [t, x, z, , , , a] of HUB_PROPS) place(ST.PROPS[t], x, z, a)
   kits.forEach((k, i) => add(k.geometry('solid'), solidMaterial(), true, 'stands' + i))
@@ -135,11 +135,11 @@ export function* hubSteps(parent, layout) {
       ...HUB_BAYS.map((b) => ['play', b.x, 4.66, z0 + 0.42, 0]),
       ['crate', -12.8, 2.75, -10.2, 0.35, 1, true], ['q', -12.8 + qx, 1.11, -10.2 + qz, 0.35, 0.86],
       ['showcase', 12.8, 3.5, -10.2, -0.35, 1, true], ['class', x0 + 0.36, 4, -3.2, H], ['weapons', x1 - 0.24, 3.98, -3.2, -H],
-      ['spin', x0 + 0.95, 3.95, 7, H], ['shop', x1 - 1.7, 3.75, 7, -H], event ? ['winter', -6, 3.05, 7.2, 2.6, 1, true] : ['map', -6 + mx, 1.62, 7.2 + mz, 2.15], ['packs', 6, 2.75, 7.2, -2.15, 1, true], ['week', 0, 0.58, 12.1 - 0.57, PI, 0.55],
+      ['spin', x0 + 0.95, 3.95, 7, H], ['shop', x1 - 1.7, 3.75, 7, -H], event ? ['winter', -6, 3.05, 7.2, 2.6, 1, true] : ['map', -6 + mx, 1.62, 7.2 + mz, 2.15], ['packs', 6, 2.75, 7.2, -2.15, 1, true], ...(HUB_BOARDS ? [['week', 0, 0.68, 12.1 - 0.57, PI, 0.5]] : []),
     ])
   root.add(signs)
-  const boards = buildBoards(HUB_STANDS.filter((s) => s.id.startsWith('b-')).map((s) => ({ id: s.id.slice(2), x: s.solid[0][0], y: 1.95, z: z1 - 0.26, a: PI, w: 2.7, h: 3.36 })))
-  root.add(boards.mesh)
+  const boards = buildBoards(HUB_STANDS.filter((s) => s.id.startsWith('b-')).map((s) => ({ id: s.id.slice(2), x: s.solid[0][0], y: 1.95, z: z1 - 0.26, a: PI, w: 2.7, h: 3.36 })), { x: 0, y: 0.42, z: 12.1 - 0.57, a: PI, w: 1.04, h: 0.125 })
+  if (HUB_BOARDS) root.add(boards.mesh)
 
   // --- Lights that change, and glow ---------------------------------------------------------------------------------
   const L = new Light(3)
