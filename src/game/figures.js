@@ -9,6 +9,7 @@ const MESH = { head: 'default_head', torso: 'default_torso', armL: 'default_arm_
 const PLAIN = { head: [0, 0.8, 0, 1.6, 1.5, 1.6], torso: [0, 1.2, 0, 2.2, 2.4, 1], armL: [0, -1.2, -0.4, 0.9, 2.4, 0.9], armR: [0, -1.2, -0.4, 0.9, 2.4, 0.9], legL: [0, -1.2, 0, 1, 2.4, 1], legR: [0, -1.2, 0, 1, 2.4, 1] }
 const MAX = 16
 const M = new Matrix4()
+const C3 = new Vector3()
 const C = new Color()
 const plain = Object.fromEntries(PARTS.map((p) => [p, new Matrix4().compose(new Vector3(...PLAIN[p].slice(0, 3)), new Quaternion(), new Vector3(...PLAIN[p].slice(3)))]))
 let rig = null // the same for the Bloxity rig, measured on the first one that loads
@@ -84,8 +85,16 @@ export function tones(root) {
   return out
 }
 
+const FLAT = new Matrix4().makeRotationX(-Math.PI / 2)
 export class Figures {
-  constructor(scene) {
+  // blob: the soft round shadow the ragdolls use
+  constructor(scene, blob) {
+    this.blobs = new InstancedMesh(blob.geometry, blob.material, MAX)
+    this.blobs.frustumCulled = false
+    this.blobs.renderOrder = 1
+    this.blobs.count = 0
+    this.blobs.visible = false
+    scene.add(this.blobs)
     this.mesh = new InstancedMesh(new BoxGeometry(1, 1, 1), new MeshLambertMaterial(), MAX * PARTS.length)
     this.mesh.setColorAt(0, C.set('#fff'))
     this.mesh.frustumCulled = false
@@ -93,6 +102,23 @@ export class Figures {
     this.mesh.count = 0
     this.mesh.visible = false
     scene.add(this.mesh)
+  }
+  // Shadows for everybody: where real ones are off or drawn only once
+  shadows(players, me) {
+    let n = 0
+    const one = (a) => {
+      if (!a?.show || n >= MAX) return
+      const r = 0.5 - Math.min(0.25, a.pos.y * 0.12)
+      M.copy(FLAT).scale(C3.set(r, r, r)).setPosition(a.pos.x, 0.022 + n * 0.0004, a.pos.z)
+      this.blobs.setMatrixAt(n++, M)
+    }
+    if (players) {
+      one(me)
+      for (const { avatar } of players) one(avatar)
+    }
+    this.blobs.count = n
+    this.blobs.visible = n > 0
+    if (n) this.blobs.instanceMatrix.needsUpdate = true
   }
   draw(players) {
     let k = 0

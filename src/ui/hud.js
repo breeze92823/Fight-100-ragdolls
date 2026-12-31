@@ -345,7 +345,8 @@ export class Hud {
       const a = o.avatar
       v.copy(a.frame.p[1] ?? a.pos)
       const far = v.distanceTo(camera.position)
-      if (!a.show || far > 26) {
+      // Names of the eight nearest at most
+      if (!a.show || far > 26 || o.rank >= 8) {
         off(t.e)
         continue
       }

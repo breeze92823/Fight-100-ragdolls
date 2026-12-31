@@ -70,7 +70,7 @@ export class Game {
       rest: (t) => this.rested(t),
       lost: (t) => this.things.remove(t.id),
     })
-    this.figures = new Figures(this.scene)
+    this.figures = new Figures(this.scene, this.crowd.blobs)
     this.peace = false // in the hub: nobody fights
     this.bays = []
     this.rests = []
@@ -158,6 +158,7 @@ export class Game {
     this.w = w.w
     this.bays = w.bays ?? []
     this.platform.enter?.(w.place)
+    this.view.house.setBays?.(this.bays)
     for (const o of w.objs) this.things.add(o)
     for (const e of w.enemies) this.addDoll(e)
     for (const p of w.players) this.addPlayer(p)
@@ -923,6 +924,7 @@ export class Game {
   }
   e_bays(b) {
     this.bays = b.n
+    this.view.house.setBays?.(b.n)
   }
   e_event(ev) {
     this.event = ev.on ? ev.id : ''
@@ -1191,6 +1193,8 @@ export class Game {
     this.whoIsNear(dt)
     for (const o of this.others.values()) this.moveOther(o, dt)
     this.figures.draw(this.others.values())
+    this.figures.shadows(this.peace ? this.others.values() : null, this.avatar)
+    this.view.house.update?.(this.time)
     if (this.avatar?.show) {
       const A = this.avatar
       if (!this.fin) A.pos.set(player.renderPosition.x, player.renderPosition.y, player.renderPosition.z), (A.yaw = player.facing), (A.speed = Math.hypot(player.velocity.x, player.velocity.z)), (A.air = !player.grounded), (A.block = this.combat.block), (A.out = this.me.st === 'out')
@@ -1202,7 +1206,7 @@ export class Game {
     this.moveFood(dt)
     this.waveFx(dt)
     this.showStands(dt)
-    this.airs(dt)
+    this.peace ? this.hubAir(dt) : this.airs(dt)
     if (this.hole) this.holeFx(dt)
     this.aim()
     this.ambience(dt, fighting)
@@ -1273,7 +1277,7 @@ export class Game {
     for (const o of list) o.d = o.avatar.pos.distanceTo(c) - (o.avatar.far ? 0 : 1.5) + (o.avatar.show ? 0 : 1000)
     list.sort((a, b) => a.d - b.d)
     const n = AVATARS - (this.avatar?.show ? 1 : 0)
-    list.forEach((o, i) => (o.avatar.far = i >= n))
+    list.forEach((o, i) => ((o.avatar.far = i >= n), (o.rank = i)))
     if (this.dressing || this.platform.busy?.()) return
     const o = list.find((x) => x.dress)
     if (!o) return
@@ -1362,6 +1366,17 @@ export class Game {
       for (const d of this.dolls.values()) if (d.show && !d.dead && Math.random() < 0.12 && this.layout.roomAt(d.pos.x, d.pos.z) === 'freezer') d.headPos(v), F.emit(v.x + Math.sin(d.yaw) * 0.25, v.y - 0.08, v.z + Math.cos(d.yaw) * 0.25, Math.sin(d.yaw) * 0.5, 0.15, Math.cos(d.yaw) * 0.5, 1, 1, 1, 0.3, 0.14, 0.9, 0, 0, 0.35)
     }
   }
+  // Hub: dust in the lamp light, sparks over the crate and the packs, green wisps round the Landlord
+  hubAir(dt) {
+    if ((this.airT = (this.airT ?? 0) - dt) > 0) return
+    this.airT = 0.14
+    const p = player.position
+    const F = this.fx
+    const r = (n) => (Math.random() - 0.5) * n
+    F.emit(p.x + r(14), 0.8 + Math.random() * 4, p.z + r(14), r(0.12), 0.05, r(0.12), 1, 0.92, 0.75, 0.35, 0.03, 4, 0)
+    for (const [x, y, z, c, w] of [[-12.8, 2, -10.2, [1, 0.8, 0.25], 1.7], [6, 1.6, 7.2, [1, 0.6, 1], 1.5]]) if (Math.hypot(p.x - x, p.z - z) < 16) F.emit(x + r(w), y + r(1.2), z + r(w), 0, 0.35, 0, ...c, 0.9, 0.05, 1.2, 0, 3)
+    if (Math.hypot(p.x - 12.8, p.z + 10.2) < 16) F.emit(12.8 + r(1.4), 0.5, -10.2 + r(1.4), r(0.2), 0.8, r(0.2), 0.3, 1, 0.55, 0.3, 0.22, 1.5, 0.1, 0, 0.25)
+  }
   waveFx(dt) {
     if (!this.waves?.length) return
     for (const s of this.waves) {
@@ -1403,6 +1418,8 @@ export class Game {
       // The hub: the ring we stand in
       const p = player.position
       const s = this.locked ? null : ringAt(p.x, p.z)
+      if (s !== this.ring && s) audio.play('ring', { gain: 0.5, group: 'ui', vary: 0.03 })
+      this.ring = s
       if (s) this.aimed = { ring: s }
       return this.hud.prompt(s ? { text: s.open ? `OPEN ${s.name}` : s.id === 'event' ? s.name : `${s.name}: COMING SOON` } : null)
     }
@@ -1448,8 +1465,13 @@ export class Game {
     if ((this.ambT = (this.ambT ?? 0) - dt) <= 0) {
       this.ambT = 0.25
       const alive = Math.min(1, this.dolls.size / 24)
-      if (this.peace) for (const l of ['chatter', 'sizzle', 'hum', 'drip', 'wind']) audio.loop(l, 0)
-      else {
+      audio.loop('hall', this.peace ? 0.5 : 0)
+      audio.loop('arcade', this.peace ? 0.4 * near(-15.5, 7, 9) : 0)
+      if (this.peace) {
+        for (const l of ['sizzle', 'drip', 'wind']) audio.loop(l, 0)
+        audio.loop('chatter', Math.min(0.16, this.others.size * 0.02))
+        audio.loop('hum', 0.3 * near(p.x, -12.5, 6))
+      } else {
       audio.loop('chatter', 0.4 * alive * calm * (this.room === 'dining' || this.room === 'party' ? 1 : 0.35))
       audio.loop('sizzle', 0.5 * near(-6, -17, 13))
       audio.loop('hum', this.room === 'freezer' ? 0.35 : 0.4 * near(9, -13, 7))

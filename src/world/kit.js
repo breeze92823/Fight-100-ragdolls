@@ -133,6 +133,51 @@ export class Kit {
     return this
   }
 
+  // Runs fn with everything placed under a ready matrix (a hand, a head).
+  under(matrix, fn) {
+    this.stack.push(this.m.clone().multiply(matrix))
+    fn(this)
+    this.stack.pop()
+    return this
+  }
+  // A finished model as one more piece. o: x y z rx ry rz s | matrix | center (turn round its middle) |
+  // tint (colours it) | gloss | glow
+  stamp(g, o = {}) {
+    if (o.matrix) m4.copy(o.matrix)
+    else {
+      eu.set(o.rx || 0, o.ry || 0, o.rz || 0)
+      m4.compose(v.set(o.x || 0, o.y || 0, o.z || 0), q.setFromEuler(eu), v2.setScalar(o.s ?? 1))
+      if (o.center) {
+        if (!g.boundingBox) g.computeBoundingBox()
+        g.boundingBox.getCenter(v)
+        m4.multiply(new Matrix4().makeTranslation(-v.x, -v.y, -v.z))
+      }
+    }
+    m4.premultiply(this.m)
+    const out = new BufferGeometry()
+    const nor = g.attributes.normal.clone()
+    nor.applyNormalMatrix(new Matrix3().getNormalMatrix(m4))
+    const tone = g.attributes.tone.clone()
+    if (o.tint) {
+      const c = new Color(o.tint).convertLinearToSRGB()
+      const a = tone.array
+      for (let i = 0; i < a.length; i += 3) (a[i] *= c.r), (a[i + 1] *= c.g), (a[i + 2] *= c.b)
+    }
+    const surf = g.attributes.surf.clone()
+    for (let i = 0; i < surf.array.length; i += 2) {
+      if (o.gloss !== undefined) surf.array[i] = o.gloss * 255
+      if (o.glow !== undefined) surf.array[i + 1] = o.glow * 255
+    }
+    out.setAttribute('position', g.attributes.position.clone().applyMatrix4(m4))
+    out.setAttribute('normal', nor)
+    out.setAttribute('tone', tone)
+    out.setAttribute('surf', surf)
+    out.userData.index = g.index.array
+    out.userData.flip = m4.determinant() < 0
+    this.solid.push(out)
+    return this
+  }
+
   box(w, h, d, color, o = {}) {
     const r = o.r ?? Math.min(0.02, Math.min(w, h, d) * 0.25)
     const g = detail.low ? cached(`f${w},${h},${d}`, () => new BoxGeometry(w, h, d)) : cached(`b${w},${h},${d},${r}`, () => bevelBox(w, h, d, r))

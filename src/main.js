@@ -63,7 +63,8 @@ function enterPlace(id) {
   const hub = (game.peace = id === 'hub')
   if (view.shown !== id) {
     if (!door.closed) door.snap(), setTimeout(() => !traveling && door.open(), 120)
-    view.showPlace((view.shown = id))
+    view.shown = id
+    view.showPlace(id)
     solids[id] ??= buildColliders(L)
     for (const k in solids) for (const c of solids[k]) c.setEnabled(k === id)
     clearInput()
@@ -106,7 +107,7 @@ async function travel(type, data = {}, text = '') {
   windows.close()
   player.frozen = true
   clearInput()
-  audio.ui('open', { gain: 0.5 })
+  audio.play('shutter', { gain: 0.8, group: 'ui' })
   const here = new Promise((r) => (arrived = r))
   await Promise.all([door.close(text), type === 'go' ? ready : null])
   session.send(type, data)
@@ -115,6 +116,7 @@ async function travel(type, data = {}, text = '') {
   // Two pictures behind the closed door: shaders and textures are ready when it opens.
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
   door.open()
+  audio.play('shutter', { gain: 0.55, group: 'ui', rate: 1.18 })
   traveling = false
   player.frozen = windows.isOpen || game.me.st !== 'play'
   if (!game.peace && inputState.device === 'mouse') requestLock()
@@ -380,6 +382,9 @@ if (!gym && (DEV_SERVER || bloxity.canResolveServer())) {
     joined.then((ok) => hud.toast(ok ? 'You are connected! Your count starts now.' : 'No server found. Progress will not be saved.'))
   }
 } else local()
+// Connected, but the server's first word about our place may still be on its way: the pictures start in
+// the hub in any case.
+if (!view.shown) enterPlace(gym ? 'gym' : 'hub')
 say('Order up!', 1)
 
 let last = performance.now()

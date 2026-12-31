@@ -216,7 +216,12 @@ const LOOPS = {
   sizzle: () => highpass(render(3, () => rnd() * (u() > 0.985 ? 1 : 0.32)), 2400), hum: () => render(3, (t) => Math.sin(t * 50 * TAU) * 0.7 + Math.sin(t * 100 * TAU) * 0.35 + Math.sin(t * 151 * TAU) * 0.12 + rnd() * 0.05), drip: () => { const o = new Float32Array(4 * RATE); for (const [s, f] of [[0.3, 1500], [1.7, 1250], [2.9, 1700]]) { const d = thump(0.14, f, f * 1.7, 30, 0.8, 10); d.forEach((x, i) => (o[Math.floor(s * RATE) + i] += x)) } return o },
   wind: () => lowpass(render(4, (t) => rnd() * (0.6 + 0.4 * Math.sin((t / 4) * TAU))), 420), flameloop: () => lowpass(render(1.2, () => rnd()), 1100), rayloop: () => render(1, (t) => Math.sin(t * 420 * TAU + Math.sin(t * 60 * TAU) * 2) * 0.5 + rnd() * 0.1),
 }
-for (const k in LOOPS) S['l_' + k] = () => loop(LOOPS[k](), k === 'drip' ? 0.05 : 0.35)
+// The hub: a garage door running down its rails, the ring of a stand, the air of a big hall, the machine
+S.shutter = () => mix(band(render(0.5, (t) => rnd() * (0.35 + 0.65 * Math.abs(Math.sin(t * 74))) * Math.min(1, t * 14) * (1 - t / 0.55)), 1500, 0.8, 1.6), ...[0.02, 0.09, 0.16, 0.23, 0.3].map((s, i) => at(ping([[410 + i * 23, 26, 0.3], [930 + i * 31, 34, 0.2]], 0.16), s)), at(mix(thump(0.22, 120, 50, 18, 1.3), ping([[300, 14, 0.4], [710, 18, 0.3]], 0.3)), 0.36))
+S.ring = () => mix(ping([[784, 7, 0.6], [1175, 9, 0.35]], 0.4), at(ping([[1175, 8, 0.4]], 0.35), 0.06))
+LOOPS.hall = () => lowpass(render(5, (t) => rnd() * (0.7 + 0.3 * Math.sin((t / 5) * TAU)) + Math.sin(t * 60 * TAU) * 0.05), 260)
+LOOPS.arcade = () => { const o = new Float32Array(Math.floor(4 * RATE)); [523, 659, 784, 1047, 784, 659, 587, 880].forEach((f, i) => { const p = ping([[f, 7, 0.4], [f * 2, 10, 0.16]], 0.45); const s = Math.floor(i * 0.5 * RATE); for (let k = 0; k < p.length && s + k < o.length; k++) o[s + k] += p[k] }); return o }
+for (const k in LOOPS) S['l_' + k] = () => loop(LOOPS[k](), k === 'drip' || k === 'arcade' ? 0.05 : 0.35)
 
 // --- Music ------------------------------------------------------------------------------------------------------------------
 const N = (n) => 440 * 2 ** ((n - 69) / 12)

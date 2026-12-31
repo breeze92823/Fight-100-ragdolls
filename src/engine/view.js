@@ -12,7 +12,7 @@ import { createPostFx } from './postfx.js'
 const MOOD = {
   dining: ['#fff6ea', '#8d8791', 1.75, '#ffe9cc', 1.75, 1], party: ['#fff1f2', '#a08a96', 1.7, '#ffe6d6', 1.6, 1], stage: ['#ffe9d8', '#6f5b66', 1.45, '#ffd2a0', 2.0, 1.02], corridor: ['#f3f7ff', '#8593a0', 1.6, '#fff1de', 1.3, 1],
   kitchen: ['#f6fbff', '#8fa2b5', 1.75, '#fff3e2', 1.6, 1], freezer: ['#cfeeff', '#6fa4c4', 1.75, '#bfe6ff', 1.2, 0.98], store: ['#f6efe0', '#857a6c', 1.6, '#ffe0b0', 1.35, 0.98], toilets: ['#f2ffff', '#8fb0b4', 1.75, '#fff8ea', 1.2, 0.98], office: ['#fff0da', '#9a7a68', 1.95, '#ffdca8', 1.7, 1.04], gym: ['#fff6ea', '#8d8791', 1.75, '#ffe9cc', 1.75, 1],
-  hub: ['#fff4e6', '#8a7f80', 1.6, '#ffe6c8', 1.6, 1],
+  hub: ['#fff2e6', '#b09a90', 1.6, '#ffe2bd', 1.45, 1.02],
 }
 const m = new Matrix4()
 const q = new Quaternion()
@@ -109,8 +109,30 @@ export class View {
     this.house = this.places.get(id).house
     this.dark = this.darkNow = 0
     this.snapMood = true
+    this.fitShadows()
     // The first seconds in a new place say nothing about this device.
     Object.assign(this.frames, { n: 0, t: 0, warm: 0, slow: 0 })
+  }
+  // A place where nothing moves gets one shadow map for the whole room, drawn once. Players there have
+  // soft blobs instead (figures.js).
+  fitShadows() {
+    const e = this.house.still ?? 11
+    const s = this.sun.shadow.camera
+    if (s.right !== e) {
+      s.left = s.bottom = -e
+      s.right = s.top = e
+      s.far = this.house.still ? 60 : 26
+      s.updateProjectionMatrix()
+    }
+    this.shadowDue = true
+  }
+  // Everything outside the place (players, effects) is left out of the shadow that stays.
+  stillShadow(draw) {
+    const off = []
+    const keep = this.places.get(this.shown)?.group
+    for (const o of this.scene.children) if (o !== keep) o.traverse((m) => m.isMesh && m.castShadow && (off.push(m), (m.castShadow = false)))
+    draw()
+    for (const m of off) m.castShadow = true
   }
   setQuality(name) {
     this.quality = name
@@ -136,6 +158,7 @@ export class View {
     r.setPixelRatio(Math.min(window.devicePixelRatio || 1, now.dpr))
     this.post.configure({ bloom: now.bloom, antialias: now.antialias })
     this.onApply?.(now)
+    this.shadowDue = true
     this.resize()
   }
   resize() {
@@ -177,8 +200,8 @@ export class View {
     uniforms.uGlow.value = 0.35 + 0.65 * d
     uniforms.uTime.value = time
     this.renderer.toneMappingExposure = M.e
-    this.sun.target.position.set(focus.x, 0, focus.z)
-    this.sun.position.set(focus.x + 3.2, 13, focus.z + 4.5)
+    if (this.house.still) this.sun.target.position.set(0, 0, 0), this.sun.position.set(7.4, 30, 10.4)
+    else this.sun.target.position.set(focus.x, 0, focus.z), this.sun.position.set(focus.x + 3.2, 13, focus.z + 4.5)
     const H = this.hands
     H.hemi.color.copy(this.hemi.color)
     H.hemi.intensity = M.h * 1.7 * d
@@ -190,11 +213,13 @@ export class View {
     r.info.reset()
     this.tick = (this.tick ?? 0) + 1
     // Shadows every second frame: nobody sees it, and it halves their cost.
-    r.shadowMap.needsUpdate = this.tick % 2 === 0
+    r.shadowMap.needsUpdate = this.house.still ? this.shadowDue : this.tick % 2 === 0
     const t0 = performance.now()
     this.fx.setViewport(this.size[1] * r.getPixelRatio(), this.camera.fov)
     r.clear()
-    this.post.render()
+    if (this.house.still && this.shadowDue && r.shadowMap.enabled) this.stillShadow(() => this.post.render())
+    else this.post.render()
+    this.shadowDue = false
     if (showHands) r.clearDepth(), r.render(this.hands.scene, this.hands.cam)
     const f = this.frames
     f.cpu += (performance.now() - t0 - f.cpu) * 0.05

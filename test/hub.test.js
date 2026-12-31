@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { ROOM } from '../src/shared/balance.js'
 import { newProfile } from '../src/shared/economy.js'
-import { bayAt, HUB, HUB_BAYS, HUB_STANDS, hubSpawn, ringAt } from '../src/shared/hubLayout.js'
+import { bayAt, HUB, HUB_BAYS, HUB_PROPS, HUB_STANDS, hubSpawn, ringAt } from '../src/shared/hubLayout.js'
 import { readSnapshot } from '../src/shared/stage.js'
 import { Venue } from '../src/shared/venue.js'
 
@@ -129,7 +129,7 @@ test('an emptied fight waits for a player who signs in', () => {
 
 // --- The floor plan ------------------------------------------------------------------------------
 const rect = (x, z, a, b, w, d) => Math.hypot(Math.max(0, Math.abs(x - a) - w / 2), Math.max(0, Math.abs(z - b) - d / 2))
-const all = [...HUB_STANDS, ...HUB_BAYS.map((b) => ({ id: b.name, solid: [], pad: b }))]
+const all = [...HUB_STANDS, ...HUB_PROPS.map(([id, ...r]) => ({ id, solid: [r] })), ...HUB_BAYS.map((b) => ({ id: b.name, solid: [], pad: b }))]
 const dist = (s, x, z) => Math.min(...s.solid.map((r) => rect(x, z, ...r)), s.ring ? Math.max(0, Math.hypot(x - s.ring[0], z - s.ring[1]) - s.ring[2]) : 1e9, s.pad ? rect(x, z, s.pad.x, s.pad.z, s.pad.w, s.pad.d) : 1e9)
 
 test('every stand can be reached on a way three metres wide', () => {
