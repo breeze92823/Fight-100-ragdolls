@@ -5,7 +5,7 @@ import { BatchedMesh, Matrix4, Quaternion, Vector3 } from 'three'
 import { CLASS } from '../shared/balance.js'
 import { EFFECTS, OBJ, OBJ_IDS } from '../shared/objects.js'
 import { afterTick, alpha, G, onTick, RAPIER, world } from '../engine/physics.js'
-import { clearMaterial, solidMaterial } from '../world/kit.js'
+import { batchMaterial } from '../world/kit.js'
 import { FOOD_MODELS, foodModel, model, POSE } from '../world/models.js'
 import { J } from '../dolls/parts.js'
 
@@ -30,15 +30,17 @@ export class Things {
     const geos = OBJ_IDS.map((id) => model(id))
     const foods = Object.keys(FOOD_MODELS).map((id) => foodModel(id))
     const sum = (l, f) => l.reduce((n, g) => n + (g ? f(g) : 0), 0)
-    const solid = [...geos.map((g) => g.solid), ...foods]
-    this.mesh = new BatchedMesh(MAX, sum(solid, (g) => g.attributes.position.count), sum(solid, (g) => g.index.count), solidMaterial())
+    const lows = OBJ_IDS.map((id) => model(id, true).solid)
+    const solid = [...geos.map((g) => g.solid), ...lows, ...foods]
+    this.mesh = new BatchedMesh(MAX, sum(solid, (g) => g.attributes.position.count), sum(solid, (g) => g.index.count), batchMaterial('things'))
     this.mesh.castShadow = this.mesh.receiveShadow = true
     this.mesh.sortObjects = false
     this.mesh.frustumCulled = false
     this.gid = geos.map((g) => this.mesh.addGeometry(g.solid))
+    this.lid = lows.map((g) => this.mesh.addGeometry(g))
     this.foodId = Object.fromEntries(Object.keys(FOOD_MODELS).map((id, i) => [id, this.mesh.addGeometry(foods[i])]))
     const clears = geos.map((g) => g.clear)
-    this.glass = new BatchedMesh(60, sum(clears, (g) => g.attributes.position.count), sum(clears, (g) => g.index.count), clearMaterial())
+    this.glass = new BatchedMesh(60, sum(clears, (g) => g.attributes.position.count), sum(clears, (g) => g.index.count), batchMaterial('glass', true))
     this.glass.sortObjects = false
     this.glass.frustumCulled = false
     this.glass.renderOrder = 4
@@ -48,6 +50,8 @@ export class Things {
     this.flying = new Set()
     this.moving = new Set()
     this.maxMoving = 120
+    this.sharp = 13 // farther things use the low-detail model
+    this.reach = 13 // metres round the player in which things have a body
     this.near = 99 // small things farther away than this are not drawn
     scene.add(this.mesh, this.glass)
     onTick(() => this.before())
@@ -66,7 +70,7 @@ export class Things {
     const d = OBJ[OBJ_IDS[ti]]
     if (t) this.unbody(t)
     else {
-      t = { id, t: d.id, d, p: new Vector3(), q: new Quaternion(), pp: new Vector3(), pq: new Quaternion(), i: this.inst(this.gid[ti]), c: -1, h: d.size[1] / 2, wob: 0, wobV: 0, shown: true, big: Math.max(...d.size) }
+      t = { id, t: d.id, d, p: new Vector3(), q: new Quaternion(), pp: new Vector3(), pq: new Quaternion(), ti, i: this.inst(this.gid[ti]), low: false, c: -1, h: d.size[1] / 2, wob: 0, wobV: 0, shown: true, big: Math.max(...d.size) }
       if (this.cid[ti] >= 0) {
         t.c = this.cfree.pop() ?? this.glass.addInstance(this.cid[ti])
         this.glass.setGeometryIdAt(t.c, this.cid[ti])
@@ -297,6 +301,7 @@ export class Things {
   }
   hold(t, holder) {
     this.unbody(t)
+    if (t.low) (t.low = false), this.mesh.setGeometryIdAt(t.i, this.gid[t.ti])
     t.st = 'held'
     t.holder = holder
     t.fly = null
@@ -393,6 +398,12 @@ export class Things {
       // Hidden rooms and small things far away are not drawn.
       if (i++ % 8 === n) {
         const far = t.big < 0.62 && Math.hypot(t.p.x - cam.x, t.p.z - cam.z) > this.near * (t.big < 0.3 ? 0.6 : 1)
+        // Bodies exist only near the player: far things rest where they are and cost nothing.
+        const low = Math.hypot(t.p.x - cam.x, t.p.z - cam.z) > this.sharp
+        if (low !== t.low) (t.low = low), this.mesh.setGeometryIdAt(t.i, (low ? this.lid : this.gid)[t.ti])
+        const away = Math.max(Math.abs(t.p.x - cam.x), Math.abs(t.p.z - cam.z))
+        if (t.b && away > this.reach + 2 && !t.fly && !this.moving.has(t)) this.unbody(t)
+        else if (!t.b && away < this.reach && t.st !== 'gone' && t.st !== 'fly') this.body(t)
         this.show(t, !far && (!seen.size || seen.has(roomAt(t.p.x, t.p.z) || 'dining')))
       }
     }

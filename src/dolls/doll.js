@@ -158,7 +158,6 @@ export class Doll {
     q.copy(this.frame.q[j]).invert()
     if (point) v.copy(point).sub(this.frame.p[j]).applyQuaternion(q).divideScalar(this.scale)
     else v.set((Math.random() - 0.5) * 0.2, 0.2, 0.15)
-    if (j === J.foreR || j === J.armR || j === J.legR || j === J.shinR) v.x = -v.x
     const S = this.stains
     let slot = -1
     for (let i = 0; i < 2; i++) {
@@ -319,7 +318,7 @@ export class Doll {
       else if (a === 'talk') base = Math.sin(t * 0.8 + this.id) > -0.2 ? POSES.talk : POSES.stand
       else if (a === 'serve') base = POSES.carry
       else if (this.seat) base = Math.sin(t * 0.5 + this.id * 2) > 0.45 ? POSES.eat : POSES.sit
-    } else if (st === 'dummy') base = this.act === 'panic' ? POSES.taunt : POSES.hide
+    } else if (st === 'dummy') base = this.act === 'panic' ? POSES.taunt : this.act === 'hide' ? POSES.hide : POSES.stand
     else if (st === 'shock') base = POSES.shock
     else if (st === 'flee') base = this.beg ? POSES.beg : POSES.panic
     else if (st === 'chase' || st === 'circle' || st === 'rest' || st === 'seek' || st === 'stagger') base = this.guard ? POSES.guard : this.armed ? POSES.hold1 : POSES.fight
@@ -378,7 +377,7 @@ export class Doll {
     W[0] += br * 0.02
     W[J.head * 3] -= br * 0.015
     if (st === 'dazed' || this.flags & 64) (W[2] += Math.sin(t * 3.2) * 0.16), (W[0] += Math.cos(t * 3.2) * 0.12), (W[J.head * 3 + 2] += Math.sin(t * 3.2 + 1) * 0.2)
-    if (st === 'dummy' || this.ice > 0.2) W[2] += Math.sin(t * 46) * 0.018
+    if ((st === 'dummy' && this.act === 'hide') || this.ice > 0.2) W[2] += Math.sin(t * 46) * 0.018
     if (st === 'flee' && base === POSES.panic) (W[J.armL * 3 + 2] += Math.sin(t * 15) * 0.3), (W[J.armR * 3 + 2] -= Math.sin(t * 15 + 1) * 0.3)
     if (A && A.t < A.w) (W[0] += Math.sin(t * 40) * 0.02 * (A.t / A.w)), (W[30] -= 0.05 * (A.t / A.w))
     if (this.flags & 16) rate = 0.6
@@ -415,7 +414,7 @@ export class Doll {
     else if (st === 'down' || st === 'held' || st === 'getup') f = this.t % 3 < 1.5 ? FACE.hurtL : FACE.dizzy
     else if (st === 'dazed' || st === 'stun' || this.flags & 64) f = FACE.dizzy
     else if (st === 'shock') f = FACE.shocked
-    else if (st === 'flee' || (st === 'dummy' && this.act !== 'panic')) f = FACE.scared
+    else if (st === 'flee' || (st === 'dummy' && this.act === 'hide')) f = FACE.scared
     else if (this.atk) f = this.atk.t < this.atk.w ? FACE.attacking : FACE.yelling
     else if (st === 'circle') f = this.id % 3 ? FACE.angry : FACE.taunt
     else if (st === 'chase' || st === 'wind' || st === 'dash' || st === 'rest' || st === 'seek' || st === 'stagger') f = FACE.angry

@@ -241,7 +241,35 @@ export class Fx {
   }
 
   // --- Rings, flashes ---------------------------------------------------------------------------------------------------
+  // The yellow box round the object that E would take: twelve thin bars.
+  boxInit(scene) {
+    const g = bevelBox(1, 1, 1, 0.02)
+    this.box = new InstancedMesh(g, new MeshBasicMaterial({ color: '#ffd800', depthTest: false, transparent: true, toneMapped: false }), 12)
+    this.box.frustumCulled = false
+    this.box.renderOrder = 9
+    this.box.visible = false
+    scene.add(this.box)
+  }
+  outline(t) {
+    this.box.visible = !!t
+    if (!t) return
+    const [w, h, d] = t.d.size
+    const s = [w * 1.12 + 0.02, h * 1.08 + 0.02, d * 1.12 + 0.02]
+    const k = 0.012 + Math.min(0.012, Math.max(...s) * 0.008)
+    let n = 0
+    for (let a = 0; a < 3; a++) for (let i = 0; i < 4; i++) {
+      const p = [0, 0, 0]
+      p[(a + 1) % 3] = (i & 1 ? 0.5 : -0.5) * s[(a + 1) % 3]
+      p[(a + 2) % 3] = (i & 2 ? 0.5 : -0.5) * s[(a + 2) % 3]
+      const z = [k, k, k]
+      z[a] = s[a] + k
+      this.box.setMatrixAt(n++, m.compose(v.set(...p).applyQuaternion(t.q).add(t.p), t.q, v2.set(...z)))
+    }
+    this.box.instanceMatrix.needsUpdate = true
+  }
+
   ringInit(scene) {
+    this.boxInit(scene)
     const g = new RingGeometry(0.82, 1, 40)
     this.rings = Array.from({ length: 8 }, () => {
       const r = new Mesh(g, new MeshBasicMaterial({ transparent: true, depthWrite: false, side: DoubleSide }))

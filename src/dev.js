@@ -1,9 +1,12 @@
 // Dev only: window.__g for tests and tuning. Never part of a build.
 import { left } from './shared/economy.js'
 import { BOSSES } from './shared/bosses.js'
+import { Nav } from './shared/nav.js'
 import { OBJ, OBJ_IDS, PLACEABLE } from './shared/objects.js'
 import { placePlayer, player } from './player.js'
-import { setPitch } from './camera.js'
+import { getPitch, getYaw, nudge, setPitch } from './camera.js'
+import { inputState } from './input.js'
+import { CLASS } from './shared/balance.js'
 import { awakeBodies, bodyCount } from './engine/physics.js'
 
 export function install({ game, view, session, hud, windows, audio, tick }) {
@@ -13,7 +16,7 @@ export function install({ game, view, session, hud, windows, audio, tick }) {
     game, view, session, hud, windows, audio, player, OBJ, OBJ_IDS, PLACEABLE, BOSSES,
     // Runs the game forward without waiting for the screen (hidden tabs, tests).
     run(sec, step = 1 / 60) {
-      for (let t = 0; t < sec; t += step) tick(step)
+      for (let t = 0; t < sec; t += step) auto?.(step), tick(step)
     },
     tp: (x, z, a, y) => (P() && Object.assign(P(), { x, z, first: true }), placePlayer(x, y ?? game.layout.floorY(x, z) + 0.05, z, a), setPitch(0)),
     pitch: setPitch,
@@ -37,6 +40,77 @@ export function install({ game, view, session, hud, windows, audio, tick }) {
     stats: () => ({ ...view.stats(), dolls: game.dolls.size, shown: view.crowd.visible, rag: [...game.dolls.values()].filter((d) => d.rag).length, bodies: bodyCount(), awake: awakeBodies(), things: game.things.list.size, ...audio.audioStats() }),
     left: (n) => setLeft(n),
   })
+  // Plays the real client: turns, walks, punches, grabs, throws, eats, blocks. g.play(true) in real
+  // time, or together with g.run().
+  let auto = null
+  let raf = 0
+  g.play = (on) => {
+    cancelAnimationFrame(raf)
+    auto = on ? pilot() : null
+    if (!on) return void ((inputState.move.x = inputState.move.z = 0), game.combat.press('attack', false))
+    let last = performance.now()
+    const loop = (now) => ((raf = requestAnimationFrame(loop)), auto?.(Math.min(0.1, (now - last) / 1000)), (last = now))
+    raf = requestAnimationFrame(loop)
+  }
+  function pilot() {
+    const c = game.combat
+    let T = 0
+    let target = null
+    let act = 0
+    let grabAt = 0
+    let field = null
+    let goal = -1
+    const out = { x: 0, z: 0 }
+    const nav = new Nav(game.layout)
+    return (dt) => {
+      T += dt
+      if (game.me.st === 'out') return void (T > act && ((act = T + 5), session.send('back')))
+      if (windows.isOpen) return windows.open_ === 'results' ? windows.o.again(false) : windows.close()
+      const p = player.position
+      if (!target || target.dead || !game.dolls.has(target.id) || T > (target.till ?? 0)) {
+        let best = 1e9
+        target = null
+        for (const d of game.dolls.values()) {
+          if (d.dead || d.act === 'panic' || (d.boss === 'manager' && !game.boss)) continue
+          const s = d.pos.distanceTo(p) - (d.onMe ? 4 : 0) - (d === game.boss ? 30 : 0)
+          if (s < best) (best = s), (target = d)
+        }
+        if (target) target.till = T + 6
+      }
+      const food = game.me.hp < 80 && game.food.filter((f) => f?.on).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0]
+      const to = food || target?.pos
+      if (!to) return void (inputState.move.z = 0)
+      const d = Math.hypot(to.x - p.x, to.z - p.z)
+      let dx = to.x - p.x
+      let dz = to.z - p.z
+      const clear = nav.ray(p.x, p.z, to.x, to.z) > 0.98
+      if (!clear) {
+        const cell = nav.nearest(to.x, to.z)
+        if (cell !== goal) (goal = cell), (field = nav.flow(cell, field ?? undefined))
+        nav.dir(field, p.x, p.z, out)
+        dx = out.x
+        dz = out.z
+      }
+      const w = Math.atan2(-dx, -dz) - getYaw()
+      const wy = Math.atan2(Math.sin(w), Math.cos(w))
+      const low = target && clear && !food && (target.mode === 'rag' || target.mode === 'still')
+      nudge(Math.max(-9 * dt, Math.min(9 * dt, wy * 0.35)), ((low ? 0.75 : 0.06) - getPitch()) * Math.min(1, dt * 8))
+      const reach = c.held ? CLASS[OBJ[c.held].cls].reach : 1.9
+      inputState.move.z = food || !clear || d > reach - 0.4 ? 1 : d < 1 ? -0.4 : 0
+      inputState.move.x = d < 3 && !food ? Math.sin(T * 0.9) * 0.6 : 0
+      inputState.sprint = d > 6
+      if (T < act || food) return
+      if (game.me.power >= 100 && d < 3) return (act = T + 1), c.press('power', true)
+      if (!c.held && game.aimed?.thing && T > grabAt && game.aimed.thing.d.cls !== 'huge') return (grabAt = T + 5), (act = T + 0.4), c.press('grab', true)
+      if (c.held && d > 3 && d < 8 && clear && Math.abs(wy) < 0.1 && Math.random() < dt * 2) return (act = T + 0.5), c.press('throw', true), setTimeout(() => c.press('throw', false), 30)
+      if (clear && d < reach + 0.2 && Math.abs(wy) < 0.4) {
+        c.press('attack', true)
+        if (Math.random() < 0.25) return (act = T + 0.9), void 0
+        c.press('attack', false)
+        act = T + 0.12
+      }
+    }
+  }
   function setLeft(n) {
     const r = P().prof.run
     r.boss = BOSSES.filter((b) => b.at > n).length

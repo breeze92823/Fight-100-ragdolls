@@ -1,6 +1,7 @@
 // Clothes: colours painted on the body by the shader, plus small modelled pieces (hats, hair, aprons)
 // that ride on the head or the chest. Mixed from a seed so no two guests look alike.
-import { Kit } from '../world/kit.js'
+import { COARSE_POINTER } from '../config.js'
+import { detail, Kit } from '../world/kit.js'
 import { hash01 } from '../shared/rng.js'
 
 const W = '#ffffff'
@@ -12,32 +13,37 @@ const PI = Math.PI
 const S = { gloss: 0.5 }
 const cut = 0.085 // hair sits just outside the head (radius 0.2)
 
+// The head is a rounded block, so hats and hair are too: a lid over the top and panels round the back.
+const lid = (k, c, y = 0.355, h = 0.125, o = {}) => k.lathe([[0.206, 0], [0.216, 0.012], [0.217, h * 0.45], [0.198, h * 0.8], [0.14, h], [0, h * 1.03]], c, { y, seg: 20, ...o })
+const nape = (k, c, y0 = 0.14, y1 = 0.39, n = 2.4, o = {}) => {
+  for (let a = -n; a <= n + 0.01; a += 0.6) k.box(0.135, y1 - y0, 0.036, c, { x: Math.sin(Math.PI + a * 0.75) * 0.203, z: Math.cos(Math.PI + a * 0.75) * 0.203, y: (y0 + y1) / 2, ry: Math.PI + a * 0.75, r: 0.016, ...o })
+}
 // Pieces in head space (0 = neck, 0.42 = top of the head, +z = face) or chest space (0 = waist).
 // White pieces take the colour given by the outfit.
 export const GEAR = {
   chefhat: ['head', (k) => { k.cyl(0.205, 0.205, 0.12, W, { y: 0.42, seg: 18 }); for (let i = 0; i < 7; i++) k.ball(0.115, W, { x: Math.sin(i * 0.9) * 0.13, z: Math.cos(i * 0.9) * 0.13, y: 0.56 + (i % 2) * 0.03, seg: 8 }); k.ball(0.15, W, { y: 0.61, seg: 10 }) }],
-  cap: ['head', (k) => { k.ball(0.212, W, { y: 0.33, cut: 0.5, s: [1, 0.78, 1], seg: 16 }); k.box(0.26, 0.022, 0.18, W, { y: 0.345, z: 0.25, rx: 0.12, r: 0.01 }); k.ball(0.022, W, { y: 0.5 }); k.box(0.1, 0.07, 0.02, '#fff6e2', { y: 0.41, z: 0.185, rx: -0.35 }) }],
-  visorhair: ['head', (k) => { k.ball(0.215, '#5b3420', { y: 0.27, z: -0.02, cut: 0.55, s: [1, 0.9, 1], seg: 14 }); k.ball(0.1, '#5b3420', { y: 0.42, z: -0.17, seg: 9 }) }],
+  cap: ['head', (k) => { lid(k, W); k.box(0.27, 0.024, 0.19, W, { y: 0.362, z: 0.255, rx: 0.1, r: 0.011 }); k.ball(0.022, W, { y: 0.485 }); k.box(0.11, 0.07, 0.02, '#fff6e2', { y: 0.415, z: 0.21, rx: -0.12 }) }],
+  visorhair: ['head', (k) => { lid(k, '#5b3420'); nape(k, '#5b3420'); k.ball(0.1, '#5b3420', { y: 0.36, z: -0.24, seg: 9 }); k.box(0.3, 0.03, 0.2, W, { y: 0.37, z: 0.25, rx: 0.1, r: 0.012 }); k.ring(0.214, 0.018, W, { y: 0.375, rx: H, seg: 20 }) }],
   partyhat: ['head', (k) => { k.lathe([[0.13, 0], [0.09, 0.11]], '#ff86cd', { y: 0.41, seg: 14 }); k.lathe([[0.09, 0.11], [0.045, 0.22]], '#ffe04a', { y: 0.41, seg: 14 }); k.lathe([[0.045, 0.22], [0, 0.33]], '#58d0ff', { y: 0.41, seg: 14 }); k.ball(0.04, W, { y: 0.75, seg: 8 }) }],
-  bandana: ['head', (k) => { k.ball(0.213, W, { y: 0.28, cut: 0.5, s: [1, 0.85, 1], seg: 16 }); k.cyl(0.212, 0.212, 0.05, W, { y: 0.29, seg: 18 }); for (const s of [-1, 1]) k.cone(0.045, 0.16, W, { x: s * 0.05, y: 0.24, z: -0.24, rx: -2.4, rz: s * 0.3, seg: 5 }) }],
-  beret: ['head', (k) => { k.ball(0.235, W, { y: 0.4, x: 0.03, s: [1.05, 0.38, 1.02], seg: 16 }); k.ball(0.02, W, { y: 0.5, x: 0.03 }) }],
-  headset: ['head', (k) => { k.ring(0.205, 0.016, DARK, { y: 0.24, arc: PI, seg: 14 }); for (const s of [-1, 1]) k.cyl(0.055, 0.055, 0.05, '#4b5568', { x: s * 0.205, y: 0.22, rz: H, seg: 12 }); k.rod([0.21, 0.2, 0.03], [0.12, 0.1, 0.2], 0.008, DARK); k.ball(0.022, DARK, { x: 0.11, y: 0.095, z: 0.21 }) }],
+  bandana: ['head', (k) => { lid(k, W, 0.35, 0.13); k.cyl(0.219, 0.219, 0.05, W, { y: 0.365, seg: 20 }); for (const s of [-1, 1]) k.cone(0.045, 0.17, W, { x: s * 0.05, y: 0.29, z: -0.27, rx: -2.5, rz: s * 0.3, seg: 5 }) }],
+  beret: ['head', (k) => { k.ball(0.24, W, { y: 0.425, x: 0.03, s: [1.05, 0.36, 1.02], seg: 18 }); k.cyl(0.21, 0.21, 0.04, W, { y: 0.375, seg: 20 }); k.ball(0.02, W, { y: 0.52, x: 0.03 }) }],
+  headset: ['head', (k) => { k.ring(0.222, 0.018, DARK, { y: 0.235, arc: PI, seg: 16 }); for (const s of [-1, 1]) k.cyl(0.058, 0.058, 0.055, '#4b5568', { x: s * 0.222, y: 0.23, rz: H, seg: 12 }); k.rod([0.225, 0.2, 0.03], [0.12, 0.1, 0.215], 0.008, DARK); k.ball(0.022, DARK, { x: 0.11, y: 0.095, z: 0.222 }) }],
   glasses: ['head', (k) => { for (const s of [-1, 1]) k.ring(0.052, 0.011, DARK, { x: s * 0.07, y: 0.245, z: 0.195, ry: s * 0.3, seg: 14 }), k.rod([s * 0.12, 0.25, 0.165], [s * 0.2, 0.25, 0], 0.007, DARK); k.box(0.04, 0.012, 0.012, DARK, { y: 0.25, z: 0.21 }) }],
   shades: ['head', (k) => { for (const s of [-1, 1]) k.box(0.125, 0.08, 0.02, '#15171d', { x: s * 0.07, y: 0.245, z: 0.2, ry: s * 0.3, r: 0.02, gloss: 1 }), k.rod([s * 0.13, 0.26, 0.17], [s * 0.2, 0.25, 0], 0.008, DARK); k.box(0.06, 0.014, 0.014, DARK, { y: 0.265, z: 0.212 }) }],
-  short: ['head', (k) => { k.ball(0.216, W, { y: 0.29, z: -0.022, cut: 0.52, s: [1, 0.82, 1], seg: 14 }); for (let i = 0; i < 6; i++) k.ball(0.055, W, { x: -0.13 + i * 0.052, y: 0.4 - Math.abs(i - 2.5) * 0.008, z: 0.15, s: [1, 0.7, 0.8], seg: 7 }) }],
+  short: ['head', (k) => { lid(k, W); nape(k, W, 0.2); for (let i = 0; i < 6; i++) k.ball(0.052, W, { x: -0.13 + i * 0.052, y: 0.385 - Math.abs(i - 2.5) * 0.006, z: 0.175 - Math.abs(i - 2.5) * 0.02, s: [1, 0.75, 0.75], seg: 7 }) }],
   curls: ['head', (k) => { for (let i = 0; i < 22; i++) { const a = i * 2.4; const r = 0.19 * Math.min(1, 0.35 + (i % 11) / 11); if (Math.cos(a) * r > 0.05 && (i % 11) > 4) continue; k.ball(0.07, W, { x: Math.sin(a) * r, z: Math.cos(a) * r - 0.03, y: 0.47 - (i % 11) * 0.018, seg: 7 }) } }],
-  bun: ['head', (k) => { k.ball(0.217, W, { y: 0.27, z: -0.025, cut: 0.55, s: [1, 0.9, 1], seg: 14 }); k.ball(0.095, W, { y: 0.5, z: -0.06, seg: 9 }); k.ring(0.06, 0.014, RED, { y: 0.44, z: -0.05, rx: H, seg: 12 }) }],
-  long: ['head', (k) => { k.ball(0.22, W, { y: 0.27, z: -0.02, cut: 0.55, s: [1, 0.92, 1], seg: 14 }); k.box(0.38, 0.4, 0.13, W, { y: 0.1, z: -0.17, r: 0.06 }); for (const s of [-1, 1]) k.box(0.06, 0.34, 0.16, W, { x: s * 0.2, y: 0.13, z: -0.05, r: 0.03 }) }],
-  spiky: ['head', (k) => { k.ball(0.214, W, { y: 0.29, z: -0.02, cut: 0.5, s: [1, 0.82, 1], seg: 12 }); for (let i = 0; i < 11; i++) k.cone(0.06, 0.17, W, { x: Math.sin(i * 2.4) * 0.045 * Math.sqrt(i), z: Math.cos(i * 2.4) * 0.045 * Math.sqrt(i) - 0.02, y: 0.5 - i * 0.006, rx: Math.cos(i * 2.4) * 0.11 * Math.sqrt(i), rz: -Math.sin(i * 2.4) * 0.11 * Math.sqrt(i), seg: 5 }) }],
+  bun: ['head', (k) => { lid(k, W); nape(k, W, 0.16); k.ball(0.095, W, { y: 0.52, z: -0.05, seg: 9 }); k.ring(0.06, 0.014, RED, { y: 0.465, z: -0.04, rx: H, seg: 12 }) }],
+  long: ['head', (k) => { lid(k, W); nape(k, W, -0.04, 0.39, 2.4); for (const s of [-1, 1]) k.box(0.045, 0.32, 0.12, W, { x: s * 0.212, y: 0.2, z: 0.02, r: 0.02 }) }],
+  spiky: ['head', (k) => { lid(k, W, 0.36, 0.09); nape(k, W, 0.24); for (let i = 0; i < 13; i++) k.cone(0.06, 0.17, W, { x: Math.sin(i * 2.4) * 0.047 * Math.sqrt(i), z: Math.cos(i * 2.4) * 0.047 * Math.sqrt(i) - 0.01, y: 0.5 - i * 0.004, rx: Math.cos(i * 2.4) * 0.11 * Math.sqrt(i), rz: -Math.sin(i * 2.4) * 0.11 * Math.sqrt(i), seg: 5 }) }],
   mohawk: ['head', (k) => { for (let i = 0; i < 7; i++) k.cone(0.05, 0.22, W, { y: 0.46 - Math.abs(i - 2.5) * 0.02, z: 0.13 - i * 0.055, rx: 0.35 - i * 0.18, s: [0.6, 1, 1.2], seg: 6 }) }],
-  sidepart: ['head', (k) => { k.ball(0.217, W, { y: 0.3, z: -0.02, cut: 0.5, s: [1, 0.8, 1], seg: 14 }); k.ball(0.16, W, { x: 0.05, y: 0.43, z: 0.06, s: [1.15, 0.42, 0.95], rz: -0.2, seg: 10 }) }],
+  sidepart: ['head', (k) => { lid(k, W); nape(k, W, 0.2); k.ball(0.17, W, { x: 0.045, y: 0.455, z: 0.07, s: [1.2, 0.42, 1], rz: -0.2, seg: 12 }) }],
   tache: ['head', (k) => { for (const s of [-1, 1]) k.ball(0.045, W, { x: s * 0.04, y: 0.175, z: 0.205, s: [1.25, 0.55, 0.6], rz: -s * 0.35, seg: 8 }) }],
   beard: ['head', (k) => { for (let i = 0; i < 9; i++) k.ball(0.06, W, { x: Math.sin(i * 0.36 - 1.44) * 0.19, z: Math.cos(i * 0.36 - 1.44) * 0.19, y: 0.05 - Math.cos(i * 0.36 - 1.44) * 0.02, s: [1, 1.2, 0.8], seg: 7 }) }],
   clownwig: ['head', (k) => { for (const s of [-1, 1]) for (let i = 0; i < 7; i++) k.ball(0.085, ['#ff4f8b', '#4ec3ff', '#ffd23d'][i % 3], { x: s * (0.2 + (i % 3) * 0.05), y: 0.2 + i * 0.035, z: -0.06 + (i % 2) * 0.06, seg: 7 }) }],
   clownnose: ['head', (k) => k.ball(0.052, RED, { y: 0.2, z: 0.225, gloss: 1, seg: 12 })],
   tinyhat: ['head', (k) => { k.cyl(0.09, 0.09, 0.012, DARK, { x: 0.05, y: 0.43, seg: 14, rz: -0.2 }); k.cyl(0.06, 0.055, 0.1, DARK, { x: 0.06, y: 0.48, seg: 14, rz: -0.2 }); k.cyl(0.062, 0.062, 0.02, RED, { x: 0.055, y: 0.445, seg: 14, rz: -0.2 }) }],
-  workcap: ['head', (k) => { k.ball(0.213, W, { y: 0.32, cut: 0.5, s: [1, 0.8, 1], seg: 16 }); k.box(0.27, 0.024, 0.16, W, { y: 0.335, z: 0.24, r: 0.01 }); k.box(0.12, 0.06, 0.02, GOLD, { y: 0.4, z: 0.19, rx: -0.35 }) }],
-  hornhat: ['head', (k) => { k.ball(0.216, '#8f9dad', { y: 0.29, cut: 0.5, s: [1, 0.85, 1], gloss: 0.9, seg: 14 }); for (const s of [-1, 1]) k.cone(0.04, 0.16, W, { x: s * 0.2, y: 0.44, rz: -s * 0.5, seg: 8 }) }],
+  workcap: ['head', (k) => { lid(k, W); k.box(0.28, 0.024, 0.17, W, { y: 0.36, z: 0.25, r: 0.01 }); k.box(0.12, 0.06, 0.02, GOLD, { y: 0.41, z: 0.212, rx: -0.12 }) }],
+  hornhat: ['head', (k) => { lid(k, '#8f9dad', 0.35, 0.14, { gloss: 0.9 }); k.ring(0.216, 0.02, '#5d6877', { y: 0.36, rx: H, seg: 20 }); for (const s of [-1, 1]) k.cone(0.045, 0.18, W, { x: s * 0.235, y: 0.47, rz: -s * 0.45, seg: 8 }) }],
   crown: ['head', (k) => { k.cyl(0.2, 0.19, 0.08, GOLD, { y: 0.44, seg: 18, gloss: 1 }); for (let i = 0; i < 7; i++) k.cone(0.045, 0.12, GOLD, { x: Math.sin(i * 0.9) * 0.18, z: Math.cos(i * 0.9) * 0.18, y: 0.53, seg: 4, gloss: 1 }), k.ball(0.022, i % 2 ? RED : '#4ec3ff', { x: Math.sin(i * 0.9) * 0.2, z: Math.cos(i * 0.9) * 0.2, y: 0.44, glow: 0.3 }) }],
   bump: ['head', (k) => { k.ball(0.075, '#c58af5', { x: 0.08, y: 0.42, z: 0.05, s: [1, 1.25, 1], seg: 10 }); k.ball(0.04, '#ff9ec0', { x: 0.08, y: 0.495, z: 0.05, seg: 8 }) }],
   // Chest
@@ -101,6 +107,8 @@ export function dress(role, seed, boss = '') {
 export function gearGeometry(id) {
   const k = new Kit()
   k.shade = 0.12
+  detail.low = COARSE_POINTER
   GEAR[id][1](k)
+  detail.low = false
   return k.geometry()
 }

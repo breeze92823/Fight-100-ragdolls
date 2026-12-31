@@ -109,7 +109,7 @@ export class Game {
     if (this.session.offline) this.session.rewardMul = 1
   }
   e_world(w) {
-    for (const d of this.dolls.values()) d.dispose()
+    for (const d of this.dolls.values()) this.wearOff(d), d.dispose()
     this.dolls.clear()
     for (const o of this.others.values()) o.avatar?.dispose()
     this.others.clear()
@@ -176,6 +176,7 @@ export class Game {
     const p = d.frame.p[0]
     this.fx.splat(p.x, p.z, 0.75)
     this.fx.splashAt(p, '#' + goo.value.getHexString(), 10, 1.4)
+    this.wearOff(d)
     d.dispose()
     this.dolls.delete(e)
     if (this.boss === d) this.boss = null
@@ -308,12 +309,16 @@ export class Game {
     if (s.k === 'shock') this.fx.sparks(at, 16, '#9fe8ff')
   }
   // A pot, bucket, bin, plunger or toilet seat stuck on the head
+  wearOff(d) {
+    if (!d.wearG) return
+    this.things.mesh.setVisibleAt(d.wearG.i, false)
+    this.things.free.push(d.wearG.i)
+    d.wearG = null
+  }
   wearOn(d) {
     if (d.wearG) {
       this.fx.stars(d.headPos(v), 3)
-      this.things.mesh.setVisibleAt(d.wearG.i, false)
-      this.things.free.push(d.wearG.i)
-      d.wearG = null
+      this.wearOff(d)
     }
     if (d.wear && OBJ[d.wear]) d.wearG = { i: this.things.inst(this.things.gid[OBJ[d.wear].i]), t: d.wear }
   }
@@ -1083,6 +1088,7 @@ export class Game {
   // After physics and camera: draw positions
   late(dt, w) {
     const cam = this.camera.position
+    this.frameN = (this.frameN ?? 0) + 1
     const room = this.layout.roomAt(cam.x, cam.z)
     if (room) this.room = room
     if (this.view.house.look(room)) this.things.near = this.near
@@ -1105,7 +1111,10 @@ export class Game {
         d.update(w * 0.2, cam, this.layout.floorY)
         continue
       }
-      d.update(w, cam, this.layout.floorY)
+      // Far ragdolls move at half rate; nobody can tell.
+      const far = d.mode === 'anim' && !d.atk && Math.abs(d.pos.x - cam.x) + Math.abs(d.pos.z - cam.z) > 11
+      d.owed = (d.owed ?? 0) + w
+      if (!far || (this.frameN + d.id) % 2 === 0) d.update(d.owed, cam, this.layout.floorY), (d.owed = 0)
       if (d.wantRag && d.st === 'down') this.knock(d, { force: 4, part: 'body' }, { dx: -Math.sin(d.yaw), dz: -Math.cos(d.yaw) })
       if (d.angry && d.onMe && !d.dead) fighting++
       if (d.rag) {
@@ -1138,11 +1147,13 @@ export class Game {
       if (!this.fin) A.pos.set(player.renderPosition.x, player.renderPosition.y, player.renderPosition.z), (A.yaw = player.facing), (A.speed = Math.hypot(player.velocity.x, player.velocity.z)), (A.air = !player.grounded), (A.block = this.combat.block), (A.out = this.me.st === 'out')
       else A.speed = 0
       A.update(this.fin ? dt : w)
-    }
+    } else if (this.avatar) this.avatar.root.visible = false
     this.things.update(w, this.time, cam, seen, this.layout.roomAt)
     this.moveShots(w)
     this.moveFood(dt)
     this.waveFx(dt)
+    this.showStands(dt)
+    this.airs(dt)
     if (this.hole) this.holeFx(dt)
     this.aim()
     this.ambience(dt, fighting)
@@ -1246,6 +1257,36 @@ export class Game {
       this.beamRoom = this.room
       const seen = this.view.house.seen
       this.fx.setBeams(this.food.filter((f) => f?.on && (!seen.size || seen.has(f.room))).map((f) => ({ x: f.x, z: f.z, y: this.layout.floorY(f.x, f.z) })))
+    }
+  }
+  // Weapons for sale float over their stands, turning in a warm beam.
+  showStands(dt) {
+    const T = this.things
+    this.standT = (this.standT ?? 0) + dt
+    this.stands ??= this.layout.stands.map((s) => ({ ...s, inst: -1 }))
+    const near = this.view.house.seen
+    for (const s of this.stands) {
+      const on = (!near.size || near.has(s.room)) && Math.hypot(s.x - player.position.x, s.z - player.position.z) < 26
+      if (on && s.inst < 0) s.inst = T.inst(T.gid[OBJ[s.id].i])
+      if (!on && s.inst >= 0) T.mesh.setVisibleAt(s.inst, false), T.free.push(s.inst), (s.inst = -1)
+      if (s.inst < 0) continue
+      this.view.placeStand(T.mesh, s, OBJ[s.id], this.standT)
+      if (Math.random() < dt * 7) this.fx.emit(s.x + (Math.random() - 0.5) * 0.5, 0.9, s.z + (Math.random() - 0.5) * 0.5, 0, 0.7 + Math.random() * 0.5, 0, 1, 0.6, 0.25, 0.8, 0.06, 1.3, 0, 3)
+    }
+  }
+  // Steam over the stove, mist in the freezer, breath in the cold
+  airs(dt) {
+    if ((this.airT = (this.airT ?? 0) - dt) > 0) return
+    this.airT = 0.12
+    const p = player.position
+    const F = this.fx
+    if (Math.hypot(p.x + 6, p.z + 17) < 17 && this.room === 'kitchen') {
+      const x = [-9.7, -7.9, -6.1, -4.3][(Math.random() * 4) | 0]
+      F.emit(x, 1.25, -18.1, (Math.random() - 0.5) * 0.2, 0.9, 0.1, 1, 1, 1, 0.2, 0.3, 1.5, 0.05, 0, 0.45)
+    }
+    if (this.room === 'freezer') {
+      F.emit(5.6 + Math.random() * 7, 0.12, -18.4 + Math.random() * 11, (Math.random() - 0.5) * 0.5, 0.03, (Math.random() - 0.5) * 0.5, 0.85, 0.96, 1, 0.16, 1.1, 2.8, 0, 0, 0.35)
+      for (const d of this.dolls.values()) if (d.show && !d.dead && Math.random() < 0.12 && this.layout.roomAt(d.pos.x, d.pos.z) === 'freezer') d.headPos(v), F.emit(v.x + Math.sin(d.yaw) * 0.25, v.y - 0.08, v.z + Math.cos(d.yaw) * 0.25, Math.sin(d.yaw) * 0.5, 0.15, Math.cos(d.yaw) * 0.5, 1, 1, 1, 0.3, 0.14, 0.9, 0, 0, 0.35)
     }
   }
   waveFx(dt) {

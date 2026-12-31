@@ -18,7 +18,7 @@ export const START_MODE = 'player'
 // --- Physics (engine/physics.js, player.js) ---------------------------------------------
 export const PHYSICS = {
   gravity: -20, // m/s^2 for dynamic bodies and the player
-  fixedStep: 1 / 60,
+  fixedStep: 1 / 60, // 1/45 on phones, see below
   maxSubSteps: 4, // a long frame never runs more ticks than this
   accel: 60, // m/s^2 toward the target velocity on the ground
   airAccel: 20,
@@ -79,6 +79,8 @@ export function graphicsPreset(name) {
   const cap = MOBILE_GRAPHICS_CAP
   return { ...p, shadows: false, bloom: false, dpr: Math.min(p.dpr, cap.dpr), particles: Math.min(p.particles, cap.particles), ragdolls: Math.min(p.ragdolls, cap.ragdolls), movers: Math.min(p.movers, cap.movers) }
 }
+
+if (COARSE_POINTER) PHYSICS.fixedStep = 1 / 45
 
 // --- Touch controls (touch.js) --------------------------------------------------
 export const TOUCH = {

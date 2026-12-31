@@ -53,9 +53,6 @@ export class Hud {
     this.hints = el('div.hints', {}, HINTS.map(([id, t, k]) => el('p.h-' + id, {}, el('span', { text: t }), key(k))))
     this.cross = el('div.cross')
     this.promptEl = el('div.prompt', {}, el('b', { text: COARSE_POINTER ? '' : 'E' }), (this.promptT = el('span')))
-    this.boxEl = el('div.gbox', { html: '<svg><path/></svg>' })
-    this.boxSvg = this.boxEl.firstChild
-    this.boxPath = this.boxSvg.firstChild
     this.pops = el('div.pops')
     this.popPool = Array.from({ length: 5 }, () => el('div.pop'))
     this.pops.append(...this.popPool)
@@ -75,7 +72,7 @@ export class Hud {
     this.cine = el('div.cine', {}, el('i'), el('i'), el('span', { text: 'Tap to skip' }))
     this.outEl = el('div.outs')
     this.offline = el('div.offline', { text: 'Playing offline: progress will not be saved' })
-    this.world = el('div.worldl', {}, this.bubbles.map((b) => b.e), this.tags.map((t) => t.e), this.stand, this.mark, this.boxEl)
+    this.world = el('div.worldl', {}, this.bubbles.map((b) => b.e), this.tags.map((t) => t.e), this.stand, this.mark)
     root.append(this.hurtEl, this.splatEl, this.world, this.arc, ...this.warnPool, this.cross, this.promptEl, this.pops, this.comboEl, this.top, this.right, this.leftCol, this.vitals, el('div.mid', {}, this.heldEl, this.slotEl), this.hints, this.strip, this.bannerEl, this.toastEl, this.offline, this.cine, this.outEl)
     document.body.append(root)
     this.warns = []
@@ -292,8 +289,8 @@ export class Hud {
     if (Math.abs(this.hpShown - this.hpNow) > 0.2) (this.hpShown += (this.hpNow - this.hpShown) * Math.min(1, dt * 4)), (this.hpLag.style.transform = `scaleX(${this.hpShown / PLAYER.hp})`)
     const put = (e, p, scale = 1) => {
       v.copy(p).project(camera)
-      if (v.z > 1 || v.z < -1) return void (e.style.opacity = 0)
-      e.style.opacity = 1
+      if (v.z > 1 || v.z < -1) return void off(e)
+      e.classList.add('on')
       e.style.transform = `translate(-50%,-100%) translate(${((v.x + 1) / 2) * W}px,${((1 - v.y) / 2) * H}px) scale(${scale})`
       return v
     }
@@ -303,7 +300,7 @@ export class Hud {
       const d = b.d
       const far = d.show === false || !g.dolls.has(d.id) ? 99 : d.headPos(v).distanceTo(camera.position)
       if (b.t <= 0 || far > 15) {
-        b.e.style.opacity = 0
+        off(b.e)
         b.t = Math.min(b.t, 0)
         continue
       }
@@ -321,7 +318,7 @@ export class Hud {
       v.copy(a.frame.p[1] ?? a.pos)
       const far = v.distanceTo(camera.position)
       if (!a.show || far > 26) {
-        t.e.style.opacity = 0
+        off(t.e)
         continue
       }
       const c = this.chats.get(id)
@@ -333,23 +330,9 @@ export class Hud {
       v.y += a.out ? 0.5 : 0.75
       put(t.e, v, Math.max(0.6, 1.1 - far * 0.035))
     }
-    for (; i < this.tags.length; i++) if (this.tags[i].n) (this.tags[i].e.style.opacity = 0), (this.tags[i].n = '')
+    for (; i < this.tags.length; i++) if (this.tags[i].n) off(this.tags[i].e), (this.tags[i].n = '')
     if (this.standW) put(this.stand, v.set(this.standS.x, 2.55, this.standS.z))
-    // The yellow box round what E would take
-    const t = this.aimT
-    if (t) {
-      const [w, h, d] = t.d.size
-      const P = []
-      for (let k = 0; k < 8; k++) {
-        v.set((k & 1 ? 0.5 : -0.5) * w * 1.12, (k & 2 ? 0.5 : -0.5) * h * 1.08, (k & 4 ? 0.5 : -0.5) * d * 1.12).applyQuaternion(t.q).add(t.p).project(camera)
-        if (v.z > 1) return void this.boxEl.classList.remove('on')
-        P.push([((v.x + 1) / 2) * W, ((1 - v.y) / 2) * H])
-      }
-      let s = ''
-      for (const [a, b] of [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]]) s += `M${P[a][0].toFixed(1)} ${P[a][1].toFixed(1)}L${P[b][0].toFixed(1)} ${P[b][1].toFixed(1)}`
-      this.boxPath.setAttribute('d', s)
-    }
-    this.boxEl.classList.toggle('on', !!t)
+    g.fx.outline(this.aimT)
     // Boss: a marker until the fight begins
     const B = g.boss
     const show = B && !B.dead
@@ -409,8 +392,9 @@ export class Hud {
   }
 }
 export function restart(e, cls) {
-  e.classList.remove(cls)
-  void e.offsetWidth
-  e.classList.add(cls)
+  if (!e.classList.contains(cls)) return void e.classList.add(cls)
+  // Already there: rewind its animation instead of forcing the page to lay out again.
+  for (const a of e.getAnimations()) (a.currentTime = 0), a.play()
 }
+const off = (e) => e.classList.remove('on')
 const bump = (e) => restart(e, 'bump')

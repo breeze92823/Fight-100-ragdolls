@@ -126,7 +126,9 @@ game.e_profile = function (p) {
 view.onApply = (now) => {
   game.maxRag = now.ragdolls
   game.things.maxMoving = now.movers
-  game.near = game.things.near = COARSE_POINTER ? 11 : now.shadows ? 40 : 20
+  game.things.reach = COARSE_POINTER ? 9 : 14
+  game.things.sharp = COARSE_POINTER ? 4.5 : 12
+  game.near = game.things.near = COARSE_POINTER ? 9 : now.shadows ? 40 : 20
 }
 view.apply()
 

@@ -3,7 +3,8 @@
 import { BackSide, Group, Mesh, MeshBasicMaterial, ShaderMaterial, SphereGeometry, Color } from 'three'
 import { CEILING, DOOR_H, footprint, ROOM, SEES, STAGE_H, wallBoxes, WALL_T } from '../shared/layout.js'
 import { rng } from '../shared/rng.js'
-import { clearMaterial, Kit, solidMaterial } from './kit.js'
+import { COARSE_POINTER } from '../config.js'
+import { clearMaterial, detail, Kit, solidMaterial } from './kit.js'
 
 const PI = Math.PI
 const H = PI / 2
@@ -25,9 +26,9 @@ export const STYLE = {
   corridor: { ...DINER, floor: ['#a9c3cf', '#9bb8c6'], tile: 1.5, joint: '#7593a3' },
   kitchen: { ...DINER, upper: '#dfe3e2', floor: ['#a9c3d0', '#a0bbc9'], tile: 0.8, joint: '#8fb0c2' },
   freezer: { lower: '#a9d4ea', groove: '#8fc0da', rail: '#e8f7ff', upper: '#c6e6f5', h: 5, ceil: '#7fb0cc', ceil2: '#739fba', floor: ['#cfeefa', '#bfe4f4'], tile: 2, joint: '#a3d2e6', icy: true },
-  store: { lower: '#8a7f74', groove: '#7a6f65', rail: '#6b6058', upper: '#b5aa9c', h: 1.4, ceil: '#3a3f4a', ceil2: '#333843', floor: ['#9c9a95', '#93918c'], tile: 3, joint: '#7c7a76' },
+  store: { lower: '#8a7f74', groove: '#7a6f65', rail: '#6b6058', upper: '#b5aa9c', h: 1.4, ceil: '#6d675f', ceil2: '#5d5850', floor: ['#9c9a95', '#93918c'], tile: 3, joint: '#7c7a76' },
   toilets: { lower: '#f1f6f8', groove: '#cfe0e6', rail: '#2f8f95', upper: '#bfe0e2', h: 1.7, ceil: '#e9f0f2', ceil2: '#d6e2e6', floor: ['#dfe9ec', '#5fb0b5'], tile: 0.6, joint: '#aac4ca' },
-  office: { lower: '#5a3420', groove: '#472818', rail: GOLD, upper: '#3f8a68', h: 1.45, ceil: '#3b2519', ceil2: '#2f1d13', floor: ['#a8272e', '#a0232b'], tile: 3, joint: '#7e161d' },
+  office: { lower: '#5a3420', groove: '#472818', rail: GOLD, upper: '#3f8a68', h: 1.45, ceil: '#5b3b29', ceil2: '#4a2f20', floor: ['#9c3238', '#942d34'], tile: 3, joint: '#7e161d' },
   gym: { ...DINER, floor: ['#c4dbe6', '#b2ccd9'], tile: 1.5, joint: '#8fb0c2' },
 }
 
@@ -38,6 +39,7 @@ export function buildRestaurant(scene, layout) {
   for (const r of layout.rooms) (kits[r.id] = new Kit()), (shells[r.id] = new Kit())
   const outside = new Kit()
   const main = layout.id === 'restaurant'
+  detail.low = COARSE_POINTER
 
   for (const r of layout.rooms) floorAndCeiling(shells[r.id], r)
   for (const w of layout.walls) wallFaces(w, shells, main ? outside : null)
@@ -51,6 +53,7 @@ export function buildRestaurant(scene, layout) {
     carPark(outside)
   }
 
+  detail.low = false
   const sky = main ? makeSky() : null
   const out = new Group()
   addKit(out, outside, false)
@@ -193,7 +196,7 @@ function wallFaces(w, kits, outside) {
       if (kind === 'window' || kind === 'picture') {
         for (const f of [0, 0.5, 1]) k.box(0.07, top - sill, 0.07, WHITE, { x: a + L * f, y: (top + sill) / 2, ...S })
         k.box(L, 0.05, 0.06, WHITE, { x, y: sill + (top - sill) * 0.62, ...S })
-        k.box(L, top - sill, 0.012, '#d8f1ff', { x, y: (top + sill) / 2, clear: true, gloss: 1, r: 0.002 })
+        k.box(L, top - sill, 0.012, '#d8f1ff', { x, y: (top + sill) / 2, clear: true, thin: true, gloss: 1, r: 0.002 })
         for (let i = 0; i < 9; i++) k.box(L - 0.1, 0.012, 0.05, '#f7ede6', { x, y: top - 0.06 - i * 0.055, z: -0.09, rx: 0.5, r: 0.003 }) // blinds
       }
       if (kind === 'high') k.box(L, top - sill, 0.02, '#cfeaf5', { x, y: (top + sill) / 2, clear: true, gloss: 1 })
@@ -205,7 +208,7 @@ function wallFaces(w, kits, outside) {
           const cx = x + (s * L) / 4
           k.box(L / 2 - 0.2, 0.3, 0.1, RED, { x: cx, y: 0.15, ...S })
           k.box(L / 2 - 0.24, 0.03, 0.104, WHITE, { x: cx, y: 0.3 })
-          k.box(L / 2 - 0.15, top - 0.2, 0.02, '#cfeefc', { x: cx, y: top / 2 + 0.1, clear: true, gloss: 1 })
+          k.box(L / 2 - 0.15, top - 0.2, 0.02, '#cfeefc', { x: cx, y: top / 2 + 0.1, clear: true, thin: true, gloss: 1 })
           k.box(L / 2 - 0.5, 0.05, 0.06, WHITE, { x: cx, y: 1.05, z: -0.12, ...S })
           for (const q of [-1, 1]) k.box(0.05, 0.05, 0.12, WHITE, { x: cx + q * (L / 4 - 0.3), y: 1.05, z: -0.07 })
         }
@@ -454,7 +457,7 @@ const FIXTURES = {
     k.box(0.12, h, 0.9, '#56637a', { x: -w / 2, y: h / 2, z: d / 2 - 0.45, ...S })
     k.box(0.12, 0.9, 1.6, '#56637a', { x: -w / 2, y: 0.45, z: 0.05, ...S })
     k.box(0.12, 0.9, 1.6, '#56637a', { x: -w / 2, y: h - 0.45, z: 0.05, ...S })
-    k.box(0.05, 1.4, 1.6, '#aee9ff', { x: -w / 2, y: 1.6, z: 0.05, clear: true, gloss: 1 })
+    k.box(0.05, 1.4, 1.6, '#aee9ff', { x: -w / 2, y: 1.6, z: 0.05, clear: true, thin: true, gloss: 1 })
     k.box(w, h, 0.12, '#56637a', { y: h / 2, z: d / 2, ...S })
     k.at(0.2, h / 2 - 0.2, d / 2 + 0.07, 0, () => {
       k.box(1.5, 2.4, 0.1, '#6d7b90', { r: 0.05, ...S })
@@ -542,9 +545,9 @@ function details(k) {
   // Office: carpet with a gold frame and a green diamond, framed window
   const o = k.office
   o.box(8.6, 0.012, 7.2, GOLD, { x: 20.4, y: 0.004, z: -12.4, r: 0.002, gloss: 0 })
-  o.box(8.2, 0.014, 6.8, '#b3282f', { x: 20.4, y: 0.005, z: -12.4, r: 0.002, gloss: 0 })
+  o.box(8.2, 0.014, 6.8, '#a02c33', { x: 20.4, y: 0.005, z: -12.4, r: 0.002, gloss: 0 })
   o.box(6.6, 0.016, 5.2, GOLD, { x: 20.4, y: 0.006, z: -12.4, r: 0.002, gloss: 0 })
-  o.box(6.3, 0.018, 4.9, '#b3282f', { x: 20.4, y: 0.007, z: -12.4, r: 0.002, gloss: 0 })
+  o.box(6.3, 0.018, 4.9, '#a02c33', { x: 20.4, y: 0.007, z: -12.4, r: 0.002, gloss: 0 })
   o.box(1.5, 0.02, 1.5, '#2f8f5a', { x: 20.4, y: 0.008, z: -10.6, ry: PI / 4, r: 0.002, gloss: 0 })
   o.box(0.9, 0.022, 0.9, GOLD, { x: 20.4, y: 0.009, z: -10.6, ry: PI / 4, r: 0.002, gloss: 0 })
   // A round sign with our own burger mark over the counter

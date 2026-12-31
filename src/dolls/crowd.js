@@ -1,7 +1,7 @@
-// Draws every ragdoll in the room: one InstancedMesh per body shape (six draw calls for the whole
+// Draws every ragdoll in the room: one InstancedMesh per body shape (seven draw calls for the whole
 // crowd) and one BatchedMesh for hats, hair and aprons. Popping off a limb is just one instance less.
 import { BatchedMesh, Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Vector3, CircleGeometry, MeshBasicMaterial, CanvasTexture, Quaternion } from 'three'
-import { kitMaterial, solidMaterial, uniforms } from '../world/kit.js'
+import { batchMaterial, kitMaterial, uniforms } from '../world/kit.js'
 import { FACE_PARS, FACE_VERTEX, FACE_VERTEX_PARS, faceAtlas } from './faces.js'
 import { dress, GEAR, gearGeometry } from './outfits.js'
 import { J, partGeometry, partMatrix, SHAPE, SHAPES } from './parts.js'
@@ -63,7 +63,7 @@ export class Crowd {
         sh.uniforms.uParty = gooParty
         if (head) sh.uniforms.uFaces = { value: faceAtlas() }
       }
-      const n = MAX_DOLLS * (s === 'torso' || head ? 1 : 2)
+      const n = MAX_DOLLS * (s === 'torso' || head || s.startsWith('fore') ? 1 : 2)
       const geo = partGeometry(s)
       const mesh = new InstancedMesh(geo, mat, n)
       mesh.instanceMatrix.setUsage(DynamicDrawUsage)
@@ -85,7 +85,7 @@ export class Crowd {
     const geos = ids.map(gearGeometry)
     const v = geos.reduce((n, g) => n + g.attributes.position.count, 0)
     const i = geos.reduce((n, g) => n + g.index.count, 0)
-    this.gear = new BatchedMesh(MAX_DOLLS * 6, v, i, solidMaterial())
+    this.gear = new BatchedMesh(MAX_DOLLS * 6, v, i, batchMaterial('gear'))
     this.gear.castShadow = true
     this.gear.frustumCulled = false
     this.gear.perObjectFrustumCulled = true
@@ -121,7 +121,7 @@ export class Crowd {
 
   // dolls: iterable of Doll with .frame, .show, .look etc.
   draw(dolls) {
-    const n = { torso: 0, head: 0, upper: 0, fore: 0, thigh: 0, shin: 0 }
+    const n = { torso: 0, head: 0, upper: 0, fore: 0, foreR: 0, thigh: 0, shin: 0 }
     let b = 0
     for (const d of dolls) {
       if (!d.show) {

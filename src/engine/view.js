@@ -20,6 +20,7 @@ const v = new Vector3()
 const v2 = new Vector3()
 const X = new Vector3(1, 0, 0)
 const Y = new Vector3(0, 1, 0)
+const Z = new Vector3(0, 0, 1)
 
 export class View {
   constructor(quality, layout) {
@@ -173,9 +174,8 @@ export class View {
   // A pot on somebody's head: upside down over the eyes
   placeWear(mesh, i, head, quat, o, flip, s) {
     q.copy(quat)
-    const h = o.size[1]
     if (o.id === 'plunger') m.compose(v.set(0, 0, 0.62).applyQuaternion(q).multiplyScalar(s).add(head), q.multiply(Q.setFromAxisAngle(X, -Math.PI / 2)), v2.set(1, 1, 1))
-    else if (flip) m.compose(v.set(0, 0.06 + h, 0).applyQuaternion(q).multiplyScalar(s).add(head), q.multiply(Q.setFromAxisAngle(X, Math.PI)), v2.set(1.25, 1, 1.25))
+    else if (flip) m.compose(v.set(0, 0.27, 0).applyQuaternion(q).multiplyScalar(s).add(head), q.multiply(Q.setFromAxisAngle(X, Math.PI)), v2.set(1.45, 1, 1.45))
     else m.compose(v.set(0, -0.2, 0.22).applyQuaternion(q).multiplyScalar(s).add(head), q.multiply(Q.setFromAxisAngle(X, -Math.PI / 2 + 0.3)), v2.set(1.1, 1, 1.1))
     mesh.setMatrixAt(i, m)
   }
@@ -186,6 +186,13 @@ export class View {
   placeFood(mesh, i, f, y) {
     m.compose(v.set(f.x, y + 0.72 + Math.sin(f.turn * 1.8) * 0.07, f.z), q.setFromAxisAngle(Y, f.turn * 0.9), v2.setScalar(1.05))
     mesh.setMatrixAt(i, m)
+  }
+
+  placeStand(mesh, s, o, t) {
+    const long = o.size[1] > 0.8 || o.grip === 'handle' ? 1 : 0
+    q.setFromAxisAngle(Y, t * 0.8).multiply(Q.setFromAxisAngle(Z, long ? -0.7 : 0))
+    m.compose(v.set(0, -o.size[1] / 2, 0).applyQuaternion(q).add(v2.set(s.x, 1.55 + Math.sin(t * 1.6) * 0.06, s.z)), q, v2.setScalar(0.95))
+    mesh.setMatrixAt(s.inst, m)
   }
 
   // A small picture of an object for buttons and the book, drawn once and kept.

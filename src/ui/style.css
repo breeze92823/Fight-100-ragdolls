@@ -157,7 +157,8 @@ body.touch .key, body.touch .hints { display: none; }
 .splat { --c: #fff; --t: 2s; position: absolute; inset: 0; opacity: 0; background: radial-gradient(circle at 26% 34%, var(--c) 0 13vmin, transparent 13.4vmin), radial-gradient(circle at 73% 25%, var(--c) 0 16vmin, transparent 16.4vmin), radial-gradient(circle at 63% 71%, var(--c) 0 12vmin, transparent 12.4vmin), radial-gradient(circle at 16% 78%, var(--c) 0 15vmin, transparent 15.4vmin), radial-gradient(circle at 88% 62%, var(--c) 0 9vmin, transparent 9.4vmin); }
 .splat.go { animation: spl var(--t); }
 @keyframes spl { 0%, 55% { opacity: 0.95; transform: none; } 100% { opacity: 0; transform: translateY(12vh); } }
-.worldl > * { position: absolute; left: 0; top: 0; opacity: 0; will-change: transform; }
+.worldl > * { position: absolute; left: 0; top: 0; visibility: hidden; }
+.worldl > .on { visibility: visible; will-change: transform; }
 .bubble { max-width: 230px; padding: 7px 14px; border-radius: 9px; background: rgba(16, 18, 26, 0.9); color: #ffe48a; font: 600 15px/1.2 Fred, sans-serif; text-align: center; transform-origin: 50% 100%; width: max-content; }
 .bubble.boss { color: #ff9a8f; font-size: 17px; }
 .tag { text-align: center; transform-origin: 50% 100%; }
@@ -172,14 +173,10 @@ body.touch .key, body.touch .hints { display: none; }
 .standl i { font-style: normal; font-size: clamp(12px, 2.3vmin, 23px); color: var(--red); text-shadow: var(--o); }
 .buy { padding: 7px 14px; border-radius: 8px; background: var(--green); color: #0d2417; font-weight: 900; }
 .mark { display: grid; justify-items: center; visibility: hidden; }
-.mark.on { visibility: visible; opacity: 1 !important; }
+.mark.on { visibility: visible; }
 .mark i { order: 2; width: 0; border: 10px solid transparent; border-top: 14px solid var(--red); border-bottom: 0; animation: bob 0.7s infinite alternate; }
 .mark b { font-size: 14px; color: #ff8f88; text-shadow: var(--o); white-space: nowrap; }
 @keyframes bob { to { transform: translateY(-7px); } }
-.gbox { inset: 0; opacity: 0 !important; }
-.gbox.on { opacity: 1 !important; }
-.gbox svg { position: fixed; inset: 0; width: 100vw; height: 100vh; overflow: visible; }
-.gbox path { stroke: #ffd800; stroke-width: 3; fill: none; stroke-linecap: round; }
 .offline { position: absolute; left: 50%; bottom: 2px; transform: translateX(-50%); font: 600 11px Fred, sans-serif; opacity: 0; text-shadow: 0 1px 2px #000; white-space: nowrap; }
 .offline.on { opacity: 0.75; }
 .cine { position: absolute; inset: 0; opacity: 0; transition: opacity 0.1s; background: radial-gradient(ellipse at center, transparent 45%, rgba(0, 0, 0, 0.7) 100%); }
@@ -232,7 +229,7 @@ body.touch .strip { bottom: calc(var(--sb) + 34vmin); }
 .whead.win { justify-content: center; background: linear-gradient(90deg, #a30f14, #e0201f, #a30f14); text-align: center; }
 .tabs { display: flex; gap: 6px; padding: 8px 12px 0; flex: none; }
 .tab { position: relative; flex: 1; min-height: 44px; border-radius: 10px 10px 0 0; background: #26304c; color: #b9c4dd; font-size: clamp(12px, 2.1vmin, 15px); } .tab.on { background: #35426a; color: #fff; }
-.wbody { padding: 12px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
+.wbody { scrollbar-color: #4a5a8a #1b2133; scrollbar-width: thin; padding: 12px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
 .wbody.center { display: grid; justify-items: center; gap: 12px; }
 .wbody h3 { margin: 12px 0 7px; font-size: 15px; } .wbody h3 span { color: #9fb0d6; font-size: 13px; }
 .note { margin: 8px 12px; font: 600 14px/1.3 Fred, sans-serif; color: #b9c4dd; text-align: center; }
@@ -269,7 +266,7 @@ body.touch .strip { bottom: calc(var(--sb) + 34vmin); }
 }
 @media (max-width: 760px) and (orientation: portrait) {
   .rrow { flex-direction: column-reverse; align-items: flex-end; } .tools { flex-direction: column; }
-  body.touch .mid { left: calc(var(--sl) + var(--pad) + 30px); bottom: calc(var(--sb) + 44px); }
+  body.touch .mid { justify-items: start; transform: none; left: calc(var(--sl) + var(--pad)); bottom: calc(var(--sb) + 44px); }
   body.touch .joy { top: calc(100% - var(--sb) - var(--s) * 0.72 - 112px); }
   .top { gap: 3px; } .bossbar .bar { width: 58vw; }
 }

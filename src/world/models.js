@@ -1,6 +1,6 @@
 // A model for every object in shared/objects.js. Origin = bottom centre, y = the long axis, so the
 // lower end is where a hand holds it. How it lies in the room is in POSE at the bottom.
-import { Kit } from './kit.js'
+import { detail, Kit } from './kit.js'
 import { OBJ, OBJ_IDS } from '../shared/objects.js'
 
 const RED = '#e0201f'
@@ -889,12 +889,15 @@ for (const id of ['broom', 'mop', 'ladder', 'golfclub', 'guitar', 'bass']) POSE[
 
 const geos = new Map()
 // { solid, clear } geometries of an object, built once.
-export function model(id) {
-  let g = geos.get(id)
+export function model(id, low = false) {
+  const key = low ? id + '/low' : id
+  let g = geos.get(key)
   if (!g) {
     const k = new Kit()
+    detail.low = low
     B[id](k)
-    geos.set(id, (g = { solid: k.geometry('solid'), clear: k.geometry('clear') }))
+    detail.low = false
+    geos.set(key, (g = { solid: k.geometry('solid'), clear: k.geometry('clear') }))
   }
   return g
 }

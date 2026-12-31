@@ -1,7 +1,7 @@
 // The modelling kit: bevelled, vertex-coloured shapes merged into one geometry per object, all drawn
 // with ONE material. Shine and glow are vertex data (surf.x = gloss, surf.y = glow), so every object
 // in the game can sit in a single BatchedMesh, and a whole room is one or two meshes.
-import { BufferAttribute, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, Euler, LatheGeometry, Matrix3, Matrix4, MeshPhongMaterial, PlaneGeometry, Quaternion, SphereGeometry, TorusGeometry, Vector2, Vector3 } from 'three'
+import { BoxGeometry, BufferAttribute, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, Euler, LatheGeometry, Matrix3, Matrix4, MeshPhongMaterial, PlaneGeometry, Quaternion, SphereGeometry, TorusGeometry, Vector2, Vector3 } from 'three'
 
 const col = new Color()
 const m4 = new Matrix4()
@@ -60,6 +60,11 @@ export function bevelBox(w, h, d, r) {
   return g
 }
 
+// Low detail: plain boxes instead of bevelled ones, about half the segments on round shapes. Used for
+// far objects everywhere and for the rooms on phones.
+export const detail = { low: false }
+const few = (n) => (detail.low ? Math.max(5, Math.round(n * 0.55)) : n)
+
 export class Kit {
   constructor() {
     this.stack = [new Matrix4()]
@@ -114,7 +119,7 @@ export class Kit {
       c[i * 3 + 1] = Math.min(255, col.g * 255)
       c[i * 3 + 2] = Math.min(255, col.b * 255)
       s[i * 2] = (o.gloss ?? 0.15) * 255
-      s[i * 2 + 1] = (o.glow ?? 0) * 255
+      s[i * 2 + 1] = (o.clear && o.thin ? 1 : o.glow ?? 0) * 255 // window panes: thinner than bottles
     }
     g.setAttribute('position', pos)
     g.setAttribute('normal', nor)
@@ -130,11 +135,11 @@ export class Kit {
 
   box(w, h, d, color, o = {}) {
     const r = o.r ?? Math.min(0.02, Math.min(w, h, d) * 0.25)
-    const g = cached(`b${w},${h},${d},${r}`, () => bevelBox(w, h, d, r))
+    const g = detail.low ? cached(`f${w},${h},${d}`, () => new BoxGeometry(w, h, d)) : cached(`b${w},${h},${d},${r}`, () => bevelBox(w, h, d, r))
     return this.add(g, color, o.up ? { ...o, y: (o.y || 0) + h / 2 } : o)
   }
   cyl(rt, rb, h, color, o = {}) {
-    const seg = o.seg ?? 14
+    const seg = few(o.seg ?? 14)
     const g = cached(`c${rt},${rb},${h},${seg},${!!o.open}`, () => new CylinderGeometry(rt, rb, h, seg, 1, !!o.open))
     return this.add(g, color, o.up ? { ...o, y: (o.y || 0) + h / 2 } : o)
   }
@@ -144,19 +149,23 @@ export class Kit {
     return this.lathe([[0, 0], [r - b, 0], [r, b], [r, h - b], [r - b, h], [0, h]], color, { seg: 16, ...o, y: (o.y || 0) - (o.up ? 0 : h / 2) })
   }
   cone(r, h, color, o = {}) {
-    const g = cached(`k${r},${h},${o.seg ?? 14}`, () => new ConeGeometry(r, h, o.seg ?? 14))
+    const seg = (o.seg ?? 14) > 6 ? few(o.seg ?? 14) : o.seg
+    const g = cached(`k${r},${h},${seg}`, () => new ConeGeometry(r, h, seg))
     return this.add(g, color, o.up ? { ...o, y: (o.y || 0) + h / 2 } : o)
   }
   ball(r, color, o = {}) {
-    const seg = o.seg ?? 12
+    const seg = few(o.seg ?? 12)
     return this.add(cached(`s${r},${seg},${o.cut ?? 1}`, () => new SphereGeometry(r, seg, Math.max(4, Math.ceil(seg * 0.65)), 0, Math.PI * 2, 0, Math.PI * (o.cut ?? 1))), color, o)
   }
   ring(r, tube, color, o = {}) {
-    return this.add(cached(`t${r},${tube},${o.seg ?? 16},${o.arc ?? 7},${o.ts ?? 6}`, () => new TorusGeometry(r, tube, o.ts ?? 6, o.seg ?? 16, o.arc ?? Math.PI * 2)), color, o)
+    const seg = few(o.seg ?? 16)
+    const ts = detail.low ? 4 : o.ts ?? 6
+    return this.add(cached(`t${r},${tube},${seg},${o.arc ?? 7},${ts}`, () => new TorusGeometry(r, tube, ts, seg, o.arc ?? Math.PI * 2)), color, o)
   }
   // Turned shape: points are [radius, height] pairs from bottom to top.
   lathe(points, color, o = {}) {
-    return this.add(cached(`l${points.join(';')},${o.seg ?? 14}`, () => new LatheGeometry(points.map(([x, y]) => new Vector2(x, y)), o.seg ?? 14)), color, o)
+    const seg = few(o.seg ?? 14)
+    return this.add(cached(`l${points.join(';')},${seg}`, () => new LatheGeometry(points.map(([x, y]) => new Vector2(x, y)), seg)), color, o)
   }
   plane(w, h, color, o = {}) {
     return this.add(cached(`p${w},${h}`, () => new PlaneGeometry(w, h)), color, { shade: 0, ...o })
@@ -233,7 +242,7 @@ export function kitMaterial(o = {}) {
         vec3 up = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
         float sky = smoothstep(0.1, 0.9, dot(reflect(-rV, rN), up));
         outgoingLight += vSurf.x * (0.10 * sky + 0.16 * fres) * uTint;
-        outgoingLight = mix(outgoingLight, diffuseColor.rgb * 1.25 * uGlow, vSurf.y);
+        ${o.clear ? '' : 'outgoingLight = mix(outgoingLight, diffuseColor.rgb * 1.25 * uGlow, vSurf.y);'}
         ${o.end ?? ''}
         #include <opaque_fragment>`)
   }
@@ -242,5 +251,9 @@ export function kitMaterial(o = {}) {
 }
 let solidMat = null
 let clearMat = null
+// One material per kind of mesh: sharing it between plain and batched meshes would make Three.js look
+// up the shader again on every draw.
+export const batchMaterial = (key, clear) => (clear ? kitMaterial({ key: 'clear' + key, ...CLEAR }) : kitMaterial({ key }))
 export const solidMaterial = () => (solidMat ??= kitMaterial())
-export const clearMaterial = () => (clearMat ??= kitMaterial({ key: 'kitclear', params: { transparent: true, opacity: 0.42, depthWrite: false, side: DoubleSide } }))
+const CLEAR = { end: 'diffuseColor.a *= mix(1.0, 0.34, vSurf.y);', clear: true, params: { transparent: true, opacity: 0.42, depthWrite: false, side: DoubleSide } }
+export const clearMaterial = () => (clearMat ??= kitMaterial({ key: 'kitclear', ...CLEAR }))
