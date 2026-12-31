@@ -9,11 +9,18 @@ import { inputState } from './input.js'
 import { CLASS } from './shared/balance.js'
 import { awakeBodies, bodyCount } from './engine/physics.js'
 
-export function install({ game, view, session, hud, windows, audio, tick }) {
+export function install({ game, view, session, hud, windows, audio, tick, travel, isTraveling }) {
   const S = () => session.stage
   const P = () => S()?.players.get('me')
   const g = (window.__g = {
     game, view, session, hud, windows, audio, player, OBJ, OBJ_IDS, PLACEABLE, BOSSES,
+    // Between the hub and a fight: await g.go(bay), await g.home()
+    go: (bay) => travel('go', bay === undefined ? {} : { bay }),
+    home: () => travel('home'),
+    isTraveling,
+    get place() {
+      return view.shown
+    },
     // Runs the game forward without waiting for the screen (hidden tabs, tests).
     run(sec, step = 1 / 60, blind = false) {
       const draw = view.render

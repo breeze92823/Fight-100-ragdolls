@@ -13,6 +13,7 @@ import { J } from '../dolls/parts.js'
 import { gearGeometry } from '../dolls/outfits.js'
 import { model } from '../world/models.js'
 import { solidMaterial } from '../world/kit.js'
+import { measure, tones } from './figures.js'
 
 const D = Math.PI / 180
 const rad = D
@@ -56,6 +57,7 @@ function freeTree(root) {
 
 export class Avatar {
   // platform: { character, characterFor(equipped), apiUrl }
+  // look undefined: the outfit comes later, with setLook (game.js loads them one at a time)
   constructor(scene, look, platform = {}) {
     this.platform = platform
     this.root = new THREE.Group()
@@ -66,6 +68,7 @@ export class Avatar {
     this.yaw = 0
     this.scale = 1
     this.show = true
+    this.far = false // drawn as a simple figure (figures.js)
     this.speed = 0
     this.air = false
     this.out = false
@@ -78,12 +81,13 @@ export class Avatar {
     for (const j of [J.foreR, J.head]) (this.frame.p[j] = new THREE.Vector3()), (this.frame.q[j] = new THREE.Quaternion())
     this.gen = 0
     this.wear(buildDefaultCharacter())
-    this.setLook(look)
+    if (look !== undefined) this.setLook(look)
   }
   wear(root) {
     if (this.model) this.handle?.dispose?.(), (this.handle = null), freeTree(this.model)
     this.model = root
     this.tilt.add(root)
+    this.tone = tones(root)
     this.rig = new PlayerRig(root)
     this.anim = makeAnimator(root)
     this.bones = root.nodes ?? {}
@@ -105,7 +109,11 @@ export class Avatar {
           if (o.isMesh) (o.castShadow = true), (o.frustumCulled = false)
         })
         m.scale.setScalar(PLAYER_DIMS.height / RIG_HEIGHT)
-      } else m = await loadBaseCharacter()
+      } else {
+        m = await loadBaseCharacter()
+        measure(m)
+        m.isRig = !!m.nodes.default_torso?.isSkinnedMesh
+      }
       if (dead()) return freeTree(m)
       if (custom) return this.wear(m)
       const kit = this.platform.character
@@ -161,7 +169,7 @@ export class Avatar {
     if (c?.tracks && !this.dead) (this.clip = c), (this.clipT = 0)
   }
   update(dt) {
-    this.root.visible = this.show
+    this.root.visible = this.show && !this.far
     if (!this.show) return
     this.root.rotation.y = this.yaw
     this.down += ((this.out ? 1 : 0) - this.down) * (1 - Math.exp(-7 * dt))

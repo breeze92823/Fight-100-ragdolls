@@ -32,7 +32,8 @@ export const STYLE = {
   gym: { ...DINER, floor: ['#c4dbe6', '#b2ccd9'], tile: 1.5, joint: '#8fb0c2' },
 }
 
-export function buildRestaurant(scene, layout) {
+// In slices, so that it can be built while somebody plays: every `yield` is a good moment to stop.
+export function* restaurantSteps(scene, layout) {
   const rooms = {}
   const kits = {}
   const shells = {} // floors, walls and ceilings catch shadows but never throw them
@@ -41,19 +42,33 @@ export function buildRestaurant(scene, layout) {
   const main = layout.id === 'restaurant'
   detail.low = COARSE_POINTER
 
-  for (const r of layout.rooms) floorAndCeiling(shells[r.id], r)
-  for (const w of layout.walls) wallFaces(w, shells, main ? outside : null)
+  // Other models may be built between two slices: low detail is only set inside one.
+  const pause = function* () {
+    detail.low = false
+    yield
+    detail.low = COARSE_POINTER
+  }
+  for (const r of layout.rooms) floorAndCeiling(shells[r.id], r), yield* pause()
+  let n = 0
+  for (const w of layout.walls) {
+    wallFaces(w, shells, main ? outside : null)
+    if (++n % 5 === 0) yield* pause()
+  }
   for (const f of layout.fix) {
+    if (++n % 6 === 0) yield* pause()
     const k = kits[f.room]
     const [w, d] = [f.w, f.d]
     k.at(f.x, f.y ?? 0, f.z, f.r * H, () => FIXTURES[f.t]?.(k, w, d, f.h, f))
   }
   if (main) {
+    yield* pause()
     details(kits)
+    yield* pause()
     carPark(outside)
   }
 
   detail.low = false
+  yield
   const sky = main ? makeSky() : null
   const out = new Group()
   addKit(out, outside, false)
@@ -63,9 +78,11 @@ export function buildRestaurant(scene, layout) {
     const g = new Group()
     g.name = r.id
     addKit(g, shells[r.id], false)
+    yield
     addKit(g, kits[r.id])
     scene.add(g)
     rooms[r.id] = g
+    yield
   }
   let shown = ''
   return {

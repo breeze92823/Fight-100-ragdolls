@@ -43,5 +43,6 @@ export const ICON = {
   shop: '<svg viewBox="0 0 64 64"><path d="M12 22h40l4 34H8z" fill="#3dff8f" stroke="#10131c" stroke-width="3" stroke-linejoin="round"/><path d="M22 28V18c0-13 20-13 20 0v10" fill="none" stroke="#10131c" stroke-width="5" stroke-linecap="round"/></svg>',
   book: '<svg viewBox="0 0 64 64"><path d="M32 14C24 8 14 8 6 11v40c8-3 18-3 26 3 8-6 18-6 26-3V11c-8-3-18-3-26 3z" fill="#5cc8ff" stroke="#10131c" stroke-width="3" stroke-linejoin="round"/><path d="M32 14v40" stroke="#10131c" stroke-width="3"/><path d="M12 21c5-1 10-1 14 1M12 30c5-1 10-1 14 1M38 22c4-2 9-2 14-1M38 31c4-2 9-2 14-1" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/></svg>',
   star: '<svg viewBox="0 0 64 64"><path d="M32 4l8 18 20 2-15 13 5 20-18-11-18 11 5-20L4 24l20-2z" fill="#ffd23d" stroke="#7a4a00" stroke-width="3" stroke-linejoin="round"/></svg>',
+  door: '<svg viewBox="0 0 64 64"><path d="M12 6h28v52H12z" fill="#ff9a3d" stroke="#10131c" stroke-width="3" stroke-linejoin="round"/><circle cx="33" cy="33" r="3" fill="#10131c"/><path d="M36 32h20M49 23l9 9-9 9" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   block: '<svg viewBox="0 0 64 64"><path d="M32 5l22 8v18c0 14-10 23-22 28C20 54 10 45 10 31V13z" fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round"/></svg>',
 }

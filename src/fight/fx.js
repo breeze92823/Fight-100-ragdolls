@@ -364,6 +364,17 @@ export class Fx {
     return null
   }
 
+  // Another place: nothing of the old one stays.
+  clear() {
+    for (const s of this.S) s.t = Math.min(s.t, 0.001)
+    for (const b of this.B) b.t = Math.min(b.t, 0.001)
+    for (let i = 0; i < MAXP; i++) if (this.pl[i * 4] > 0) this.pl[i * 4] = 0.0001
+    for (const r of this.rings) r.r.visible = false
+    for (const f of this.flashes) f.s.visible = false
+    this.zones.clear()
+    this.setBeams([])
+    this.showHole(0, 0, 0, 0, 0)
+  }
   update(dt, camera, near) {
     // Particles
     const P = this.pos.array

@@ -299,3 +299,25 @@ body.touch .strip { bottom: calc(var(--sb) + 34vmin); }
   body.touch .vitals { left: 50%; transform: translateX(-118%); } body.touch .mid { transform: translateX(6%); } .slot { width: 48px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation-duration: 0.01s !important; } .pop.go, .toast.go, .banner.go, .cash i.go, .splat.go { animation-duration: 1.4s !important; } .left { transition: none; } }
+
+/* --- Hub --------------------------------------------------------------------------------------------- */
+/* body.hub: nothing of the fight is shown, and nothing of the hub in a fight */
+body.hub .top, body.hub .left, body.hub .vitals, body.hub .mid, body.hub .hints, body.hub .strip, body.hub .cross, body.hub .combo, body.hub .pops, body.hub .hurtv, body.hub .leave { display: none; }
+body:not(.hub) .play { display: none; }
+body.hub .card .key { display: none; }
+body.hub .prompt { top: auto; bottom: calc(var(--sb) + var(--pad) + 84px); }
+.play { position: absolute; left: 50%; bottom: calc(var(--sb) + var(--pad)); min-width: 168px; min-height: 56px; padding: 0 34px; transform: translateX(-50%); border-radius: 12px; background: var(--green); color: #0d2417; font-weight: 900; font-size: clamp(24px, 4.4vmin, 40px); box-shadow: inset 0 -6px 0 rgba(0, 0, 0, 0.2); transition: transform 0.1s; }
+.play:hover { transform: translateX(-50%) scale(1.05); } .play:active { transform: translateX(-50%) scale(0.95); }
+.bayl b { display: block; padding: 3px 11px; border-radius: 9px; background: rgba(16, 18, 26, 0.88); color: var(--green); font-weight: 900; font-size: clamp(13px, 2.2vmin, 20px); }
+.bayl.busy b { color: #ff8f88; }
+.bigb.stay { background: var(--blue); }
+.tb.grb b { font-size: inherit; } .tb.grb .u { display: none; }
+body.hub .tb.grb .g, body.hub .tb.hit, body.hub .tb.blk, body.hub .tb.thr, body.hub .tb.pwr { display: none; }
+body.hub .tb.grb .u { display: block; }
+body.hub .tb.jmp { right: 0; bottom: 64px; } body.hub .tb.grb { right: 0; bottom: calc(64px + var(--b) * 1.2); }
+#door { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; pointer-events: none; transform: translateY(-101%); visibility: hidden; transition: transform 0.24s cubic-bezier(0.3, 0, 0.6, 1), visibility 0s 0.24s; }
+#door i { position: absolute; inset: 0; background: repeating-linear-gradient(#aab1bc 0 5vh, #7d8490 5vh 5.4vh, #c4cad3 5.4vh 5.8vh); border-bottom: 14px solid #2fbf6b; }
+#door b { position: relative; font-size: clamp(26px, 8vmin, 70px); font-weight: 900; text-shadow: var(--o); }
+#door.on { transform: none; visibility: visible; pointer-events: auto; transition: transform 0.24s cubic-bezier(0.3, 0, 0.6, 1); }
+#door.snap { transition: none; }
+@media (prefers-reduced-motion: reduce) { #door { transform: none; opacity: 0; transition: opacity 0.2s, visibility 0s 0.2s; } #door.on { opacity: 1; transition: opacity 0.2s; } }

@@ -15,6 +15,7 @@ const listeners = new Set()
 const touch = { x: 0, z: 0, sprint: false }
 let canvas = null
 let freeMouse = false
+let lockable = true
 let enabled = () => true
 
 export const onAction = (fn) => void listeners.add(fn)
@@ -22,8 +23,10 @@ export function action(name, down = true) {
   for (const fn of listeners) fn(name, down)
 }
 export const isLocked = () => !!canvas && document.pointerLockElement === canvas
+// In the hub the mouse stays free for the buttons: dragging turns the view.
+export const allowLock = (on) => (lockable = on)
 export function requestLock() {
-  if (!canvas || isLocked() || freeMouse || inputState.device === 'touch') return
+  if (!canvas || !lockable || isLocked() || freeMouse || inputState.device === 'touch') return
   try {
     const r = canvas.requestPointerLock?.()
     if (r instanceof Promise) r.catch(() => {})

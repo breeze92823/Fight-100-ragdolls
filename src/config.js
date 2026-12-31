@@ -81,6 +81,8 @@ export function graphicsPreset(name) {
 }
 
 if (COARSE_POINTER) PHYSICS.fixedStep = 1 / 45
+// Players drawn with their full avatar, ourselves included; the others are simple figures.
+export const AVATARS = COARSE_POINTER ? 4 : 10
 
 // --- Touch controls (touch.js) --------------------------------------------------
 export const TOUCH = {

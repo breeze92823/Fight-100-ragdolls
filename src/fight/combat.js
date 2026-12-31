@@ -52,9 +52,16 @@ export class Combat {
     return me.holdE ? 'ragdoll' : me.hold === -1 ? me.weapon : me.hold ? this.g.things.list.get(me.hold)?.t ?? '' : ''
   }
   can() {
-    return this.g.me.st === 'play' && !this.g.locked
+    return this.g.me.st === 'play' && !this.g.locked && !this.g.peace // peace: the hub
   }
 
+  // Another place: nothing that was begun goes on.
+  reset() {
+    this.attack = this.throwing = this.block = false
+    this.charge = this.combo = this.busy = 0
+    this.buffer = null
+    this.pending.length = 0
+  }
   press(name, down) {
     const g = this.g
     if (name === 'attack') {

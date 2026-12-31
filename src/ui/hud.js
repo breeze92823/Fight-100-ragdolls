@@ -7,6 +7,8 @@ import { challenge, dailyReady, left, spinsNow, WEAPONS } from '../shared/econom
 import { GIFT_AFTER } from '../shared/balance.js'
 import { OBJ } from '../shared/objects.js'
 import { COARSE_POINTER } from '../config.js'
+import { ROOM } from '../shared/balance.js'
+import { HUB_BAYS } from '../shared/hubLayout.js'
 import { action, inputState, isLocked } from '../input.js'
 import { button, el, ICON, money, time } from './dom.js'
 
@@ -27,7 +29,11 @@ export class Hud {
     this.card.append(this.cardImg, el('div.cbody', {}, (this.cardT = el('b.ct')), el('span.cn', {}, (this.cardN = el('em')), (this.cardU = el('small'))), el('div.cbar', {}, (this.cardF = el('i')))), (this.cardBtn = el('span.cget', {}, el('b.key', { text: 'C' }), (this.cardP = el('span')))))
     this.tools = el('div.tools', {}, ...[['shop', 'Shop'], ['book', 'Object book'], ['star', 'Rewards']].map(([i, t]) => button('tool.t-' + i, { html: ICON[i], title: t }, () => actions.open(i))))
     this.cashEl = el('div.cash', {}, (this.cashN = el('b', { text: '$0' })), (this.cashUp = el('i')))
+    this.leaveB = button('tool.leave', { html: ICON.door, title: 'Back to the hub' }, () => actions.leave())
+    this.tools.append(this.leaveB)
     this.right = el('div.right', {}, this.card, el('div.rrow', {}, this.cashEl, this.tools))
+    this.playB = button('play', { text: 'PLAY' }, () => actions.play())
+    this.bayTags = HUB_BAYS.map(() => el('div.bayl', {}, el('b')))
     const pw = (id, name, k) => {
       const b = button('pw.pw-' + id, { html: ICON[id === 'nuke' ? 'nuke' : 'hole'], title: name }, () => action(id, true))
       const n = el('em')
@@ -72,8 +78,8 @@ export class Hud {
     this.cine = el('div.cine', {}, el('i'), el('i'), el('span', { text: 'Tap to skip' }))
     this.outEl = el('div.outs')
     this.offline = el('div.offline', { text: 'Playing offline: progress will not be saved' })
-    this.world = el('div.worldl', {}, this.bubbles.map((b) => b.e), this.tags.map((t) => t.e), this.stand, this.mark)
-    root.append(this.hurtEl, this.splatEl, this.world, this.arc, ...this.warnPool, this.cross, this.promptEl, this.pops, this.comboEl, this.top, this.right, this.leftCol, this.vitals, el('div.mid', {}, this.heldEl, this.slotEl), this.hints, this.strip, this.bannerEl, this.toastEl, this.offline, this.cine, this.outEl)
+    this.world = el('div.worldl', {}, this.bubbles.map((b) => b.e), this.tags.map((t) => t.e), this.bayTags, this.stand, this.mark)
+    root.append(this.hurtEl, this.splatEl, this.world, this.arc, ...this.warnPool, this.cross, this.promptEl, this.pops, this.comboEl, this.top, this.right, this.leftCol, this.vitals, el('div.mid', {}, this.heldEl, this.slotEl), this.hints, this.strip, this.bannerEl, this.toastEl, this.offline, this.playB, this.cine, this.outEl)
     document.body.append(root)
     this.warns = []
     this.popI = 0
@@ -83,6 +89,20 @@ export class Hud {
     } catch {
       // No storage.
     }
+  }
+
+  // Another place: no bubble, warning or knockout screen of the old one stays.
+  clear() {
+    this.outEnd()
+    this.cinema(false)
+    this.warns = []
+    this.markAt = null
+    for (const b of this.bubbles) (b.t = 0), (b.d = null), off(b.e)
+    for (const t of this.tags) off(t.e), (t.n = '')
+    this.chats.clear()
+    this.combo(0)
+    this.prompt(null)
+    for (const e of [this.bannerEl, this.splatEl, this.hurtEl, this.arc]) e.classList.remove('go', 'hit')
   }
 
   // --- Count, boss, Cash, goal card ----------------------------------------------------------------------------
@@ -208,7 +228,7 @@ export class Hud {
     restart(this.toastEl, 'go')
   }
   no(n) {
-    this.toast({ cash: 'Not enough Cash yet. Every knockout pays!', cooldown: `Still cooling down: ${Math.ceil(n.t ?? 0)} s`, later: 'Not ready yet. Come back later.', full: 'Your pockets are full.' }[n.why] ?? 'That does not work right now.')
+    this.toast({ cash: 'Not enough Cash yet. Every knockout pays!', cooldown: `Still cooling down: ${Math.ceil(n.t ?? 0)} s`, later: 'Not ready yet. Come back later.', bay: `This fight is full (${ROOM.fight} players). Try another door.`, out: 'Get back up first.', full: 'Your pockets are full.' }[n.why] ?? 'That does not work right now.')
     this.act.no?.(n)
   }
   acted(a) {
@@ -339,6 +359,15 @@ export class Hud {
       put(t.e, v, Math.max(0.6, 1.1 - far * 0.035))
     }
     for (; i < this.tags.length; i++) if (this.tags[i].n) off(this.tags[i].e), (this.tags[i].n = '')
+    // Garage doors: who is behind them
+    if (g.peace || this.bayOn) this.bayTags.forEach((e, k) => {
+      const b = HUB_BAYS[k]
+      if (!g.peace || !put(e, v.set(b.x, 2.1, b.z - 1.6), 1)) return off(e)
+      const n = g.bays[k] ?? 0
+      const text = `${n}/${ROOM.fight}`
+      if (e.t !== text) (e.firstChild.textContent = e.t = text), e.classList.toggle('busy', n >= ROOM.fight)
+    })
+    this.bayOn = g.peace
     if (this.standW) put(this.stand, v.set(this.standS.x, 2.55, this.standS.z))
     g.fx.outline(this.aimT)
     // Boss: a marker until the fight begins

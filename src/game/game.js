@@ -12,7 +12,7 @@ import { line } from '../shared/speech.js'
 import { OBJ_STATES, readSnapshot } from '../shared/stage.js'
 import * as audio from '../audio/audio.js'
 import { camKick, camShake, camZoom, getPitch, getYaw, setPitch, setShot } from '../camera.js'
-import { REDUCED_MOTION } from '../config.js'
+import { AVATARS, REDUCED_MOTION } from '../config.js'
 import { goo, gooParty, MAX_DOLLS } from '../dolls/crowd.js'
 import { Doll } from '../dolls/doll.js'
 import { J } from '../dolls/parts.js'
@@ -24,6 +24,8 @@ import { releaseLock } from '../input.js'
 import { isFirstPerson } from '../modes.js'
 import { placePlayer, player, shovePlayer } from '../player.js'
 import { Avatar } from './avatar.js'
+import { Figures } from './figures.js'
+import { ringAt } from '../shared/hubLayout.js'
 
 const v = new Vector3()
 const v2 = new Vector3()
@@ -68,6 +70,9 @@ export class Game {
       rest: (t) => this.rested(t),
       lost: (t) => this.things.remove(t.id),
     })
+    this.figures = new Figures(this.scene)
+    this.peace = false // in the hub: nobody fights
+    this.bays = []
     this.rests = []
     this.pushers = [] // kinematic capsules of nearby ragdolls: they shove chairs about
     afterTick((dt) => {
@@ -115,7 +120,33 @@ export class Game {
     this.hud.setEvents(k.events ?? [])
     if (this.session.offline) this.session.rewardMul = 1
   }
+  // Everything of the place we leave goes: timers, effects, moves, food and stands on show.
+  clearPlace() {
+    if (this.fin) (this.fin.done = true), this.endFinisher()
+    this.timers = []
+    this.waves = []
+    this.hole = null
+    this.boss = null
+    this.bossOn = this.cheering = false
+    this.rests.length = 0
+    this.aimed = this.ring = null
+    this.heat = this.freezeT = 0
+    for (const h of this.hats ?? []) this.crowd.removeGear(h.inst)
+    this.hats = []
+    const T = this.things
+    for (const f of [...this.food, ...(this.stands ?? [])]) if (f?.inst >= 0) T.mesh.setVisibleAt(f.inst, false), T.free.push(f.inst), (f.inst = -1)
+    this.food = []
+    this.stands = null
+    for (const b in this.bandBack) audio.band(b, true)
+    this.bandBack = {}
+    if (this.mine) this.mine.own = 0
+    this.fx.clear()
+    this.combat.reset()
+    this.setPower(0)
+    this.hud.clear()
+  }
   e_world(w) {
+    this.clearPlace()
     for (const d of this.dolls.values()) this.wearOff(d), d.dispose()
     this.dolls.clear()
     for (const o of this.others.values()) o.avatar?.dispose()
@@ -124,6 +155,9 @@ export class Game {
     this.shots.clear()
     for (const id of [...this.things.list.keys()]) this.things.remove(id)
     this.id = w.you
+    this.w = w.w
+    this.bays = w.bays ?? []
+    this.platform.enter?.(w.place)
     for (const o of w.objs) this.things.add(o)
     for (const e of w.enemies) this.addDoll(e)
     for (const p of w.players) this.addPlayer(p)
@@ -887,6 +921,9 @@ export class Game {
       })
     }
   }
+  e_bays(b) {
+    this.bays = b.n
+  }
   e_event(ev) {
     this.event = ev.on ? ev.id : ''
     this.view.dark = ev.on && ev.id === 'lightsout' ? 1 : 0
@@ -898,7 +935,9 @@ export class Game {
 
   // --- Other players ------------------------------------------------------------------------------------------------------------
   addPlayer(i) {
-    const o = { info: i, net: { x: i.x, y: i.y, z: i.z, a: i.a, pitch: 0, f: 0, age: 0 }, avatar: new Avatar(this.scene, i.look, this.platform.avatar), hold: 0, own: 0 }
+    const o = { info: i, net: { x: i.x, y: i.y, z: i.z, a: i.a, pitch: 0, f: 0, age: 0 }, avatar: new Avatar(this.scene, undefined, this.platform.avatar), hold: 0, own: 0, dress: true }
+    o.avatar.far = true // until it is known who is close
+    this.nearT = 0
     o.avatar.pos.set(i.x, i.y, i.z)
     o.avatar.out = i.st === 'out'
     o.avatar.setHat(COSMETICS.hat[i.eq?.hat]?.v)
@@ -909,7 +948,7 @@ export class Game {
   }
   e_join(i) {
     this.addPlayer(i)
-    this.platform.playerJoined?.(i.name)
+    if (i.fresh !== false) this.platform.playerJoined?.(i.name) // not when somebody only comes through a door
   }
   e_leave({ id }) {
     const o = this.others.get(id)
@@ -944,7 +983,7 @@ export class Game {
   }
   e_plook({ id, look }) {
     const o = this.others.get(id)
-    if (o) (o.info.look = look), o.avatar.setLook(look)
+    if (o) (o.info.look = look), (o.dress = true)
   }
   e_peq({ id, eq }) {
     const o = this.others.get(id)
@@ -1110,7 +1149,7 @@ export class Game {
         if (d.heldBy !== this.id) this.carried(d)
         continue
       }
-      const rm = this.layout.roomAt(p.x, p.z) || 'dining'
+      const rm = this.layout.roomAt(p.x, p.z) || this.layout.rooms.at(-1).id
       const was = d.show
       d.show = !seen.size || seen.has(rm)
       if (!was && d.show) d.frame.p[0].set(d.pos.x, d.pos.y + 0.9, d.pos.z)
@@ -1149,7 +1188,9 @@ export class Game {
     this.crowd.draw(this.dolls.values())
     this.pushThings()
     // Other players
+    this.whoIsNear(dt)
     for (const o of this.others.values()) this.moveOther(o, dt)
+    this.figures.draw(this.others.values())
     if (this.avatar?.show) {
       const A = this.avatar
       if (!this.fin) A.pos.set(player.renderPosition.x, player.renderPosition.y, player.renderPosition.z), (A.yaw = player.facing), (A.speed = Math.hypot(player.velocity.x, player.velocity.z)), (A.air = !player.grounded), (A.block = this.combat.block), (A.out = this.me.st === 'out')
@@ -1222,6 +1263,24 @@ export class Game {
     }
     for (let i = n; i < this.pushers.length; i++) if (this.pushers[i].translation().y > -20) this.pushers[i].setTranslation({ x: i, y: -30, z: 0 }, false), this.pushers[i].setNextKinematicTranslation({ x: i, y: -30, z: 0 })
   }
+  // Full avatars cost 6 draw calls each and more with accessories: only the nearest players get one.
+  // Outfits load one at a time, the nearest first, and never while a door is closed.
+  whoIsNear(dt) {
+    if ((this.nearT = (this.nearT ?? 0) - dt) > 0) return
+    this.nearT = 0.25
+    const c = this.camera.position
+    const list = [...this.others.values()]
+    for (const o of list) o.d = o.avatar.pos.distanceTo(c) - (o.avatar.far ? 0 : 1.5) + (o.avatar.show ? 0 : 1000)
+    list.sort((a, b) => a.d - b.d)
+    const n = AVATARS - (this.avatar?.show ? 1 : 0)
+    list.forEach((o, i) => (o.avatar.far = i >= n))
+    if (this.dressing || this.platform.busy?.()) return
+    const o = list.find((x) => x.dress)
+    if (!o) return
+    o.dress = false
+    this.dressing = true
+    o.avatar.setLook(o.info.look ?? null).finally(() => (this.dressing = false))
+  }
   moveOther(o, dt) {
     const n = o.net
     const a = o.avatar
@@ -1234,8 +1293,14 @@ export class Game {
     a.yaw += Math.atan2(Math.sin(n.a - a.yaw), Math.cos(n.a - a.yaw)) * k
     a.speed += (Math.hypot(a.pos.x - ox, a.pos.z - oz) / Math.max(dt, 1e-3) - a.speed) * (1 - Math.exp(-9 * dt))
     a.air = !!(n.f & 2)
-    a.show = !this.view.house.seen.size || this.view.house.seen.has(this.layout.roomAt(a.pos.x, a.pos.z) || 'dining')
-    a.update(dt)
+    a.show = !this.view.house.seen.size || this.view.house.seen.has(this.layout.roomAt(a.pos.x, a.pos.z) || this.layout.rooms.at(-1).id)
+    // Simple figures move their limbs 15 times a second and glide in between.
+    if (a.far && a.show) {
+      o.owed = (o.owed ?? 0) + dt
+      if ((this.frameN + o.info.n) % 4) return void a.root.updateMatrixWorld(true)
+      a.update(o.owed)
+      o.owed = 0
+    } else a.update(dt)
   }
   moveShots(w) {
     for (const s of this.shots.values()) {
@@ -1334,6 +1399,13 @@ export class Game {
   // What E would do right now
   aim() {
     this.aimed = null
+    if (this.peace) {
+      // The hub: the ring we stand in
+      const p = player.position
+      const s = this.locked ? null : ringAt(p.x, p.z)
+      if (s) this.aimed = { ring: s }
+      return this.hud.prompt(s ? { text: s.open ? `OPEN ${s.name}` : s.id === 'event' ? s.name : `${s.name}: COMING SOON` } : null)
+    }
     if (!this.combat.can() || this.fin) return this.hud.prompt(null)
     this.combat.look()
     const eye = EYE
@@ -1376,11 +1448,14 @@ export class Game {
     if ((this.ambT = (this.ambT ?? 0) - dt) <= 0) {
       this.ambT = 0.25
       const alive = Math.min(1, this.dolls.size / 24)
+      if (this.peace) for (const l of ['chatter', 'sizzle', 'hum', 'drip', 'wind']) audio.loop(l, 0)
+      else {
       audio.loop('chatter', 0.4 * alive * calm * (this.room === 'dining' || this.room === 'party' ? 1 : 0.35))
       audio.loop('sizzle', 0.5 * near(-6, -17, 13))
       audio.loop('hum', this.room === 'freezer' ? 0.35 : 0.4 * near(9, -13, 7))
       audio.loop('drip', this.room === 'toilets' ? 0.5 : 0)
       audio.loop('wind', this.room === 'store' ? 0.25 : 0)
+      }
     }
     const boss = this.boss && !this.boss.dead && this.bossOn
     if (!boss) this.bossOn = false
@@ -1392,7 +1467,10 @@ export class Game {
     if (this.sendT > 0) return
     this.sendT = 1 / 15
     const p = player.position
-    if (this.me.st === 'play') this.send('pose', { x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2), a: +(getYaw() + Math.PI).toFixed(3), p: +getPitch().toFixed(2), f: (player.sprinting ? 1 : 0) | (player.grounded ? 0 : 2) | (this.combat.block ? 4 : 0) | (this.combat.charge > 0 ? 8 : 0) })
+    // In the hub somebody who stands still says so once a second.
+    const still = this.peace && Math.hypot(player.velocity.x, player.velocity.z) < 0.05 && player.grounded && Math.abs(getYaw() - (this.sentYaw ?? 9)) < 0.01
+    if (!still) (this.stillN = 0), (this.sentYaw = getYaw())
+    if (this.me.st === 'play' && (!still || this.stillN++ % 15 === 0)) this.send('pose', { w: this.w, x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2), a: +(getYaw() + Math.PI).toFixed(3), p: +getPitch().toFixed(2), f: (player.sprinting ? 1 : 0) | (player.grounded ? 0 : 2) | (this.combat.block ? 4 : 0) | (this.combat.charge > 0 ? 8 : 0) })
     if (this.rests.length) this.send('rest', { l: this.rests.splice(0, 12) })
   }
   giftReady() {

@@ -162,7 +162,7 @@ export function init() {
     quiet(() => SDK.game.registerFeature?.('emotes'))
     quiet(() => SDK.game.registerFeature?.('walks'))
     quiet(() => SDK.leaderboard?.define?.(BOARDS))
-    quiet(() => SDK.ads?.declareScreens?.({ results: {}, panel: {}, gameplay: {} })) // gameplay banners stay off
+    quiet(() => SDK.ads?.declareScreens?.({ menu: { slots: [{ position: 'middle-right', sizes: ['160x600', '300x250'] }] }, lobby: {}, results: {}, panel: {}, gameplay: {} })) // menu = the hub, lobby = waiting at a door; gameplay banners stay off
     quiet(() => unsubscribers.push(SDK.ads?.onBreakStart?.(() => ((inBreak = true), emit(breakListeners, true))), SDK.ads?.onBreakEnd?.(() => ((inBreak = false), emit(breakListeners, false)))))
     quiet(() => unsubscribers.push(SDK.chat?.onMessage?.((m) => emit(chatListeners, m, SDK.chat.bubbleText?.(m) ?? m.text, SDK.chat.bubbleSeconds ?? 4))))
     SDK.game.loadingStep(`Loading ${GAME_TITLE}`)

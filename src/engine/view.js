@@ -1,18 +1,18 @@
 // Renderer, the one Scene, lights with a mood per room, graphics presets and the automatic step-down.
-import { Color, DirectionalLight, Fog, HemisphereLight, Matrix4, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, Quaternion, Scene, SRGBColorSpace, Vector3, WebGLRenderer, Mesh, OrthographicCamera, WebGLRenderTarget } from 'three'
+import { Color, DirectionalLight, Fog, Group, HemisphereLight, Matrix4, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, Quaternion, Scene, SRGBColorSpace, Vector3, WebGLRenderer, Mesh, OrthographicCamera, WebGLRenderTarget } from 'three'
 import { CAMERA, COARSE_POINTER, graphicsPreset } from '../config.js'
 import { Crowd } from '../dolls/crowd.js'
 import { Fx } from '../fight/fx.js'
 import { Hands } from '../fight/hands.js'
 import { kitMaterial, uniforms } from '../world/kit.js'
 import { model } from '../world/models.js'
-import { buildRestaurant } from '../world/restaurant.js'
 import { createPostFx } from './postfx.js'
 
 // sky, ground colour and strength of the fill light; sun colour and strength; picture exposure
 const MOOD = {
   dining: ['#fff6ea', '#8d8791', 1.75, '#ffe9cc', 1.75, 1], party: ['#fff1f2', '#a08a96', 1.7, '#ffe6d6', 1.6, 1], stage: ['#ffe9d8', '#6f5b66', 1.45, '#ffd2a0', 2.0, 1.02], corridor: ['#f3f7ff', '#8593a0', 1.6, '#fff1de', 1.3, 1],
   kitchen: ['#f6fbff', '#8fa2b5', 1.75, '#fff3e2', 1.6, 1], freezer: ['#cfeeff', '#6fa4c4', 1.75, '#bfe6ff', 1.2, 0.98], store: ['#f6efe0', '#857a6c', 1.6, '#ffe0b0', 1.35, 0.98], toilets: ['#f2ffff', '#8fb0b4', 1.75, '#fff8ea', 1.2, 0.98], office: ['#fff0da', '#9a7a68', 1.95, '#ffdca8', 1.7, 1.04], gym: ['#fff6ea', '#8d8791', 1.75, '#ffe9cc', 1.75, 1],
+  hub: ['#fff4e6', '#8a7f80', 1.6, '#ffe6c8', 1.6, 1],
 }
 const m = new Matrix4()
 const q = new Quaternion()
@@ -49,7 +49,8 @@ export class View {
     this.sun.shadow.normalBias = 0.03
     this.scene.add(this.hemi, this.sun, this.sun.target)
     this.mood = { sky: new Color('#fff'), ground: new Color('#888'), h: 1.7, sun: new Color('#fff'), s: 1.7, e: 1 }
-    this.house = buildRestaurant(this.scene, layout)
+    this.places = new Map() // id -> { group, steps, house }
+    this.house = { rooms: {}, seen: new Set(), look: () => false }
     this.crowd = new Crowd(this.scene)
     this.fx = new Fx(this.scene, layout.floorY)
     this.hands = new Hands()
@@ -62,6 +63,54 @@ export class View {
     window.addEventListener('resize', () => this.resize())
     window.visualViewport?.addEventListener('resize', () => this.resize())
     r.domElement.addEventListener('webglcontextlost', (e) => e.preventDefault())
+  }
+  // --- Places: the hub and the restaurant. Only one is shown; both stay in memory. `steps` is a generator
+  // that builds into the group it is given, a slice at a time.
+  addPlace(id, steps, layout) {
+    const group = new Group()
+    group.visible = false
+    this.scene.add(group)
+    this.places.set(id, { group, steps: steps(group, layout), house: null })
+  }
+  // Builds for at most `ms`. Returns true when everything is ready.
+  buildSome(ms) {
+    const end = performance.now() + ms
+    for (const [id, p] of this.places) {
+      while (!p.house) {
+        const r = p.steps.next()
+        if (r.done) (p.house = r.value), (p.steps = null), this.onBuilt?.(id)
+        else if (performance.now() > end) return false
+      }
+    }
+    return true
+  }
+  isBuilt(id) {
+    return !!this.places.get(id)?.house
+  }
+  finish(id) {
+    const p = this.places.get(id)
+    while (!p.house) {
+      const r = p.steps.next()
+      if (r.done) (p.house = r.value), (p.steps = null), this.onBuilt?.(id)
+    }
+  }
+  // Shaders of everything that a fight needs, before the first fight.
+  warmUp() {
+    try {
+      this.renderer.compileAsync(this.scene, this.camera).catch(() => {})
+      this.renderer.compileAsync(this.hands.scene, this.hands.cam).catch(() => {})
+    } catch {
+      // Only a help: they are compiled when first drawn.
+    }
+  }
+  showPlace(id) {
+    this.finish(id)
+    for (const [k, p] of this.places) p.group.visible = k === id
+    this.house = this.places.get(id).house
+    this.dark = this.darkNow = 0
+    this.snapMood = true
+    // The first seconds in a new place say nothing about this device.
+    Object.assign(this.frames, { n: 0, t: 0, warm: 0, slow: 0 })
   }
   setQuality(name) {
     this.quality = name
@@ -107,7 +156,8 @@ export class View {
   light(dt, room, focus, time) {
     const w = MOOD[room] ?? MOOD.dining
     const M = this.mood
-    const k = 1 - Math.exp(-4 * dt)
+    const k = this.snapMood ? 1 : 1 - Math.exp(-4 * dt)
+    this.snapMood = false
     M.sky.lerp(C.set(w[0]), k)
     M.ground.lerp(C.set(w[1]), k)
     M.sun.lerp(C.set(w[3]), k)

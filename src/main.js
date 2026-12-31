@@ -1,25 +1,30 @@
-// Boot: Bloxity SDK -> renderer -> physics -> the restaurant -> a server (or this browser) -> loop.
+// Boot: Bloxity SDK -> renderer -> physics -> the hub -> a server (or this browser) -> loop. The
+// restaurant is built in slices while the player is already in the hub.
 import './ui/style.css'
 import * as bloxity from './bloxity.js'
 import * as audio from './audio/audio.js'
 import { player, createPlayerBody, interpolate, placePlayer } from './player.js'
 import { getYaw, setCameraSensitivity, update as updateCamera } from './camera.js'
-import { COARSE_POINTER, DEV_SERVER, REDUCED_MOTION } from './config.js'
-import { addBox, initPhysics, stepPhysics } from './engine/physics.js'
+import { COARSE_POINTER, DEV_SERVER, REDUCED_MOTION, START_MODE } from './config.js'
+import { addBox as fixedBox, initPhysics, stepPhysics } from './engine/physics.js'
 import { View } from './engine/view.js'
 import { Game } from './game/game.js'
 import { Net } from './game/net.js'
 import { Session } from './game/session.js'
-import { action, clearInput, install as installInput, inputState, onAction, releaseLock, requestLock } from './input.js'
-import { isFirstPerson, onModeChanged, toggleMode } from './modes.js'
+import { action, allowLock, clearInput, install as installInput, inputState, onAction, releaseLock, requestLock } from './input.js'
+import { isFirstPerson, onModeChanged, setMode, toggleMode } from './modes.js'
 import { CEILING, footprint, GYM, RESTAURANT, wallBoxes } from './shared/layout.js'
 import { PRICES } from './shared/balance.js'
-import { WEAPONS } from './shared/economy.js'
+import { left, WEAPONS } from './shared/economy.js'
+import { bayAt, HUB } from './shared/hubLayout.js'
 import { installTouch } from './touch.js'
+import { Door } from './ui/door.js'
 import { el } from './ui/dom.js'
 import { Hud } from './ui/hud.js'
 import { Windows } from './ui/windows.js'
 import { createVideos } from './game/videos.js'
+import { hubSteps } from './world/hub.js'
+import { restaurantSteps } from './world/restaurant.js'
 
 const boot = document.getElementById('boot')
 const bar = boot.querySelector('i')
@@ -32,16 +37,88 @@ const nextFrame = () => new Promise((r) => setTimeout(r, 0))
 
 bloxity.init()
 audio.initAudio()
-say('Setting the tables', 0.15)
+say('Opening the garage', 0.15)
 const gym = import.meta.env.DEV && location.search.includes('gym')
-const layout = gym ? GYM : RESTAURANT
+const layout = gym ? GYM : RESTAURANT // where the fights are
 const physics = initPhysics()
 await Promise.race([Promise.all(['900 40px Mont', '800 20px Mont', '600 20px Fred'].map((f) => document.fonts.load(f))), new Promise((r) => setTimeout(r, 2000))]).catch(() => {})
 const view = new View(bloxity.settings.graphics_quality, layout)
 say('Heating the grill', 0.4)
 await nextFrame()
 await physics
-buildColliders(layout)
+// --- Places: scene, walls to bump into, camera, controls and HUD of the hub and of the fight -----------------
+const LAYOUTS = gym ? { gym: GYM } : { hub: HUB, restaurant: RESTAURANT }
+const solids = {}
+const modeOf = { hub: 'character', fight: START_MODE } // the last camera chosen in each
+if (!gym) view.addPlace('hub', hubSteps, HUB)
+view.addPlace(layout.id, restaurantSteps, layout)
+view.finish(gym ? 'gym' : 'hub')
+let restaurantReady
+const ready = new Promise((r) => (restaurantReady = r))
+view.onBuilt = (id) => id === layout.id && (view.warmUp(), restaurantReady())
+if (gym) restaurantReady()
+function enterPlace(id) {
+  if (!LAYOUTS[id]) return
+  const L = (game.layout = LAYOUTS[id])
+  const hub = (game.peace = id === 'hub')
+  if (view.shown !== id) {
+    if (!door.closed) door.snap(), setTimeout(() => !traveling && door.open(), 120)
+    view.showPlace((view.shown = id))
+    solids[id] ??= buildColliders(L)
+    for (const k in solids) for (const c of solids[k]) c.setEnabled(k === id)
+    clearInput()
+    allowLock(!hub)
+    if (hub) releaseLock()
+    document.body.classList.toggle('hub', hub)
+    setMode(modeOf[hub ? 'hub' : 'fight'])
+    if (platform.death) bloxity.deathHide(), (platform.death = null)
+    if (game.profile) hud.count(left(game.profile), true)
+    if (started) signals()
+    // The new place does not know yet that a window or an ad is open.
+    if (holds.size && !session.offline) session.send('hold', { on: true })
+  }
+  onPad = true // until we have left the pad once
+  arrived?.()
+}
+// The hub is the menu, the fight is the game. Banners keep off our buttons: in the hub one place at the
+// side on desktop, none on phones.
+const EDGES = ['top-left', 'top-center', 'top-right', 'middle-left', 'middle-right', 'bottom-left', 'bottom-center', 'bottom-right']
+const NO_ADS = COARSE_POINTER ? EDGES : EDGES.filter((e) => e !== 'middle-right')
+let started = false
+function screenNow() {
+  if (windows.isOpen) bloxity.screen(windows.open_ === 'results' ? 'results' : 'panel')
+  else if (game.peace) bloxity.screen('menu', NO_ADS)
+  else bloxity.screen('gameplay')
+}
+function signals() {
+  bloxity.gameplay(!game.peace && game.me.st === 'play' && windows.open_ !== 'results')
+  screenNow()
+}
+// Through a door: close it, ask the server, open it when the new place is there.
+const door = new Door()
+let traveling = false
+let arrived = null
+let onPad = true
+let padT = 0
+async function travel(type, data = {}, text = '') {
+  if (traveling || (type === 'go') !== game.peace) return
+  traveling = true
+  windows.close()
+  player.frozen = true
+  clearInput()
+  audio.ui('open', { gain: 0.5 })
+  const here = new Promise((r) => (arrived = r))
+  await Promise.all([door.close(text), type === 'go' ? ready : null])
+  session.send(type, data)
+  await Promise.race([here, new Promise((r) => setTimeout(r, 6000))])
+  arrived = null
+  // Two pictures behind the closed door: shaders and textures are ready when it opens.
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+  door.open()
+  traveling = false
+  player.frozen = windows.isOpen || game.me.st !== 'play'
+  if (!game.peace && inputState.device === 'mouse') requestLock()
+}
 say('Stuffing the ragdolls', 0.6)
 await nextFrame()
 
@@ -56,7 +133,9 @@ const hud = new Hud({
   recharge: () => act({ do: 'recharge' }),
   buyStand: (id) => act({ do: 'weapon', id }),
   acted: (a) => acted(a),
-  no: (n) => windows.isOpen && n.why === 'cash' && windows.refresh(),
+  no: (n) => (arrived?.(), windows.isOpen && n.why === 'cash' && windows.refresh()),
+  play: () => travel('go'),
+  leave: () => windows.open('leave'),
 })
 function claim() {
   if (!game.profile) return
@@ -70,6 +149,8 @@ function acted(a) {
   if (a.do === 'weapon' && game.me.hold === -1) game.hands.hold(a.id)
 }
 const platform = {
+  enter: (id) => enterPlace(id),
+  busy: () => traveling,
   avatar: bloxity.avatarPlatform,
   playerJoined: bloxity.playerJoined,
   died: (o) => death(o),
@@ -78,17 +159,15 @@ const platform = {
     bloxity.newRun() // a normal return ends the run for revive videos
     return true
   },
-  alive: () => (bloxity.deathHide(), (platform.death = null), bloxity.gameplay(true), bloxity.screen('gameplay')),
+  alive: () => (bloxity.deathHide(), (platform.death = null), signals()),
   cleared: (r) => {
     game.cheering = true
     videos.finished()
     windows.open('results', r)
-    bloxity.gameplay(false)
-    bloxity.screen('results')
+    signals()
   },
 }
 const game = new Game({ view, session, hud, platform })
-game.layout = layout
 game.practice = gym
 const videos = createVideos({ session, hud, bloxity, game, windows: () => windows })
 const windows = new Windows(game, {
@@ -101,21 +180,22 @@ const windows = new Windows(game, {
     clearInput()
     releaseLock()
     hold('window', true)
-    if (id !== 'results') bloxity.screen('panel')
+    screenNow()
   },
   onClose: () => {
     game.locked = false
-    player.frozen = game.me.st !== 'play'
+    player.frozen = traveling || game.me.st !== 'play'
     hold('window', false)
-    bloxity.screen('gameplay')
-    if (inputState.device === 'mouse') requestLock()
+    screenNow()
+    if (inputState.device === 'mouse' && !game.peace) requestLock()
   },
   again: (night) => {
     session.send('run', { night })
     game.cheering = false
     windows.close()
-    bloxity.gameplay(true)
+    signals()
   },
+  home: () => ((game.cheering = false), travel('home')),
 })
 game.hello = (h) => {
   hud.offline.classList.toggle('on', !h.saved)
@@ -177,6 +257,12 @@ bloxity.onReservedAreas(reserve)
 installInput(() => (windows.isOpen && !windows.sticky ? windows.close() : bloxity.showMenu()), view.renderer.domElement, () => !windows.isOpen && !holds.size)
 installTouch()
 onAction((name, down) => {
+  if (game.peace) {
+    // The hub: look round, use the ring we stand in
+    if (down && name === 'grab') useRing()
+    else if (down && name === 'camera') toggleMode()
+    return
+  }
   if (game.fin && down) return game.skip()
   if (down && name === 'grab' && game.aimed?.stand) {
     const s = game.aimed.stand
@@ -189,12 +275,20 @@ onAction((name, down) => {
   if (name === 'block' && down) hud.hintUsed('block')
   game.combat.press(name, down)
 })
+function useRing() {
+  const r = game.aimed?.ring
+  if (!r?.open || windows.isOpen || traveling) return
+  if (r.open[1]) windows.tab = r.open[1]
+  windows.open(r.open[0])
+}
 window.addEventListener('keydown', (e) => {
-  if (e.repeat || e.ctrlKey || e.metaKey || !{ KeyB: 1, KeyN: 1, KeyG: 1 }[e.code]) return
+  if (e.repeat || e.ctrlKey || e.metaKey || !{ KeyB: 1, KeyN: 1, KeyG: 1, KeyH: 1 }[e.code] || traveling) return
+  if (e.code === 'KeyH') return game.peace || game.me.st !== 'play' || gym ? undefined : windows.open_ === 'leave' ? windows.close() : !windows.isOpen && windows.open('leave')
   const id = { KeyB: 'shop', KeyN: 'book', KeyG: 'star' }[e.code]
   windows.open_ === id ? windows.close() : !windows.isOpen && windows.open(id)
 })
-onModeChanged(() => {
+onModeChanged((m) => {
+  if (view.shown) modeOf[game.peace ? 'hub' : 'fight'] = m
   if (game.avatar) game.avatar.show = !isFirstPerson()
   if (game.mine) game.ownModel(game.mine, !isFirstPerson() && game.me.hold === -1 ? game.me.weapon : '')
 })
@@ -210,7 +304,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) clearInput()
 })
 bloxity.onPointerLock((on) => !on && releaseLock())
-bloxity.onRespawnRequest(() => (game.me.st === 'out' ? platform.mayReturn() && session.send('back') : placePlayer(layout.spawn.x, 0.02, layout.spawn.z, layout.spawn.a)))
+bloxity.onRespawnRequest(() => (game.me.st === 'out' ? platform.mayReturn() && session.send('back') : game.peace ? session.send('reset') : placePlayer(layout.spawn.x, 0.02, layout.spawn.z, layout.spawn.a)))
 bloxity.onEmote((id, on) => session.send('emote', { id, on }))
 bloxity.onChat((m, text, seconds) => {
   // Which player said it: by account, then by name
@@ -243,7 +337,7 @@ async function death(o) {
     const token = await bloxity.watchRevive()
     off()
     if (!token) return hud.root.classList.remove('watch'), hud.toast('No video right now. Try again later.')
-    session.offline ? session.stage.revive('me') : session.send('revive', { token })
+    session.offline ? session.venue.revive('me') : session.send('revive', { token })
   }))
 }
 
@@ -261,14 +355,14 @@ await new Promise((resolve) => {
 })
 say('Opening the doors', 0.8)
 game.setAvatar(bloxity.myLook())
-const local = () => session.startLocal(layout, { name: bloxity.displayName() })
+const local = () => session.startLocal({ name: bloxity.displayName(), only: gym ? GYM : undefined })
 function goOnline() {
   const net = new Net(session, {
     // From the hello on, everything comes from the server; a practice game ends here.
     onHello: (h) => (session.attach(net), session.on('hello', h)),
     onState: (st) => {
       if (st === 'lost') hud.toast('Connection lost. Holding your place...')
-      else if (st === 'back' || st === 'new') hud.toast('Back in the restaurant!')
+      else if (st === 'back' || st === 'new') hud.toast('You are back!')
       else if (st === 'offline') local(), hud.toast('No server. You can keep fighting, but progress will not be saved.')
       else if (st === 'kicked') hud.toast('You are playing in another window.')
     },
@@ -282,8 +376,8 @@ if (!gym && (DEV_SERVER || bloxity.canResolveServer())) {
   const first = await Promise.race([joined, new Promise((r) => setTimeout(r, 8000, null))])
   if (!first) local()
   if (first === null) {
-    hud.toast('Warming up while the restaurant opens. Progress starts counting when you are in.')
-    joined.then((ok) => hud.toast(ok ? 'The restaurant is open! Your count starts now.' : 'No server found. Progress will not be saved.'))
+    hud.toast('Looking for other players. Progress starts counting when they are here.')
+    joined.then((ok) => hud.toast(ok ? 'You are connected! Your count starts now.' : 'No server found. Progress will not be saved.'))
   }
 } else local()
 say('Order up!', 1)
@@ -298,9 +392,11 @@ view.renderer.setAnimationLoop((now) => {
     boot.classList.add('out')
     setTimeout(() => boot.remove(), 500)
     bloxity.notifyFirstFrame()
-    bloxity.gameplay(true)
-    bloxity.screen('gameplay')
+    started = true
+    signals()
   }
+  // The restaurant grows a little every frame; faster while somebody waits at the door.
+  if (frames > 12 && !view.isBuilt(layout.id)) view.buildSome(traveling ? 40 : 3)
 })
 function tick(dt) {
   const dx = inputState.look.dx
@@ -318,7 +414,13 @@ function tick(dt) {
     const c = { confetti: null, snow: '#ffffff', petals: '#ffb3d1' }[view.weather]
     view.fx.bit(p.x + (Math.random() - 0.5) * 9, 4.4, p.z + (Math.random() - 0.5) * 9, 0, -0.5, 0, 0.05, 0.005, 0.05, c ?? ['#ff4f8b', '#ffd23d', '#4ec3ff', '#6fe07a'][(Math.random() * 4) | 0], 5, 1)
   }
-  const fp = isFirstPerson() && !game.fin
+  // On a pad in front of a garage door for a moment: through it
+  if (game.peace && !traveling && !windows.isOpen) {
+    const b = bayAt(player.position.x, player.position.z)
+    if (!b) (onPad = false), (padT = 0)
+    else if (!onPad && player.grounded && (padT += dt) > 0.45) (onPad = true), travel('go', { bay: b.i }, b.name)
+  }
+  const fp = isFirstPerson() && !game.fin && !game.peace
   const c = game.combat
   view.hands.update(w, { dx, dy, speed: Math.hypot(player.velocity.x, player.velocity.z), air: !player.grounded, block: c.block, charge: c.charge, chargeSide: 0, aimThrow: c.throwing, hide: game.me.st !== 'play' || !fp, dur: game.me.dur })
   hud.update(dt, game, view.camera, window.innerWidth, window.innerHeight)
@@ -330,16 +432,19 @@ function tick(dt) {
 }
 window.addEventListener('pagehide', bloxity.teardown)
 
-// Walls, furniture, floor and stage as fixed boxes
+// Walls, furniture, floor and stage as fixed boxes. Returns them, to switch them off with their place.
 function buildColliders(L) {
+  const all = []
+  const addBox = (...b) => all.push(fixedBox(...b))
+  const top = L.height ?? CEILING
   const [x0, z0, x1, z1] = L.bounds
   addBox(x0 - 4, -1, z0 - 4, x1 + 4, 0, z1 + 4)
-  addBox(x0 - 4, CEILING, z0 - 4, x1 + 4, CEILING + 1, z1 + 4)
-  for (const w of L.walls) for (const b of wallBoxes(w)) addBox(...b)
+  addBox(x0 - 4, top, z0 - 4, x1 + 4, top + 1, z1 + 4)
+  for (const w of L.walls) for (const b of wallBoxes(w, top)) addBox(...b)
   // Glass, blinds and closed doors in the openings; the serving pass stays open for flying plates.
-  for (const w of L.walls) for (const [a, b, kind, sill, top] of w.gaps) {
+  for (const w of L.walls) for (const [a, b, kind, sill, lid] of w.gaps) {
     if (kind === 'door' || kind === 'pass') continue
-    w.axis === 'x' ? addBox(a, sill, w.at - 0.05, b, top, w.at + 0.05) : addBox(w.at - 0.05, sill, a, w.at + 0.05, top, b)
+    w.axis === 'x' ? addBox(a, sill, w.at - 0.05, b, lid, w.at + 0.05) : addBox(w.at - 0.05, sill, a, w.at + 0.05, lid, b)
   }
   for (const f of L.fix) {
     if (!f.solid || f.t === 'booth' || f.t === 'panicroom') continue
@@ -372,6 +477,7 @@ function buildColliders(L) {
     addBox(19.35, 0, -7, 20, 0.3, 17)
     addBox(26.6, 0, -7, 27, CEILING, 17)
   }
+  return all
 }
 void PRICES, action, getYaw, view.stats
-if (import.meta.env.DEV) (await import('./dev.js')).install({ game, view, session, hud, windows, audio, tick })
+if (import.meta.env.DEV) (await import('./dev.js')).install({ game, view, session, hud, windows, audio, tick, travel, isTraveling: () => traveling })

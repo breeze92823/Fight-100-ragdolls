@@ -91,7 +91,7 @@ export function installTouch() {
     for (const t of ['pointerup', 'pointercancel']) b.addEventListener(t, () => (b.classList.remove('on'), !o.jump && action(name, false)))
     return b
   }
-  const pad = el('div.pad', {}, btn('hit', 'HIT', 'attack'), btn('blk', ICON.block + '<span>BLOCK</span>', 'block'), btn('jmp', 'JUMP', 'jump', { jump: true }), btn('grb', 'GRAB', 'grab'), btn('thr', 'THROW', 'throw'), btn('pwr', ICON.fist + '<span>POWER</span>', 'power'))
+  const pad = el('div.pad', {}, btn('hit', 'HIT', 'attack'), btn('blk', ICON.block + '<span>BLOCK</span>', 'block'), btn('jmp', 'JUMP', 'jump', { jump: true }), btn('grb', '<b class="g">GRAB</b><b class="u">USE</b>', 'grab'), btn('thr', 'THROW', 'throw'), btn('pwr', ICON.fist + '<span>POWER</span>', 'power'))
   document.body.append(el('div', { id: 'touch' }, left, right, pad))
   const show = (on) => {
     document.body.classList.toggle('touch', on)

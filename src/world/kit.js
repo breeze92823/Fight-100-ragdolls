@@ -85,7 +85,7 @@ export class Kit {
   }
   // o: x y z rx ry rz s | gloss (0..1) | glow (0..1) | up = stands on y | clear = see-through | shade
   add(src, color, o = {}) {
-    eu.set(o.rx || 0, o.ry || 0, o.rz || 0)
+    eu.set(o.rx || 0, o.ry || 0, o.spin ?? (o.rz || 0))
     m4.compose(v.set(o.x || 0, o.y || 0, o.z || 0), q.setFromEuler(eu), Array.isArray(o.s) ? v2.set(...o.s) : v2.setScalar(o.s ?? 1))
     m4.premultiply(this.m)
     const g = new BufferGeometry()

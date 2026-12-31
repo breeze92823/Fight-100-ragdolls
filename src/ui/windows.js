@@ -1,7 +1,7 @@
 // The windows: shop, object book, rewards (daily, goals, spin), results. They open fast, scroll
 // inside themselves and always keep the close button in reach.
 import { PRICES } from '../shared/balance.js'
-import { COSMETICS, DAILY, dailyChallenges, dailyReady, DAY, POWERUPS, spinsNow, WEAPONS, WEDGES } from '../shared/economy.js'
+import { COSMETICS, DAILY, dailyChallenges, dailyReady, DAY, left, POWERUPS, spinsNow, WEAPONS, WEDGES } from '../shared/economy.js'
 import { OBJ, SETS, setItems } from '../shared/objects.js'
 import { ui } from '../audio/audio.js'
 import { button, el, ICON, money, time } from './dom.js'
@@ -22,7 +22,7 @@ export class Windows {
     return this.g.profile
   }
   open(id, arg) {
-    const make = { shop: this.shop, book: this.book, star: this.rewards, results: this.results, settings: this.shop }[id]
+    const make = { shop: this.shop, book: this.book, star: this.rewards, results: this.results, leave: this.leave, settings: this.shop }[id]
     if (!make || !this.p) return
     const again = this.open_ === id
     this.arg = arg ?? (again ? this.arg : undefined)
@@ -162,6 +162,13 @@ export class Windows {
     }, 3350)
   }
 
+  // Back to the hub: asked once, because a fight goes on without us.
+  leave() {
+    const p = this.p
+    const keep = this.g.saved ? 'Your count is saved.' : 'Your count stays while this page is open.'
+    return [this.head('BACK TO THE HUB?', ICON.door), el('div.wbody.center', {}, el('p.note', { text: `${left(p)} left to go. ${keep}` })), el('div.wfoot', {}, button('bigb.stay', { text: 'KEEP FIGHTING' }, () => this.close()), button('bigb', { text: 'LEAVE' }, () => this.o.home()))]
+  }
+
   results() {
     const r = this.arg
     const row = (a, b) => el('div.row', {}, el('span', { text: a }), el('b', { text: b }))
@@ -171,6 +178,6 @@ export class Windows {
       el('p.note', { text: 'Stars: finish · 3 knockouts or fewer against you · 8 goals done' }),
       el('div.rows', {}, row('Time', time(r.time)), row('Fastest', time(best)), row('Best combo', 'x' + r.best), row('Teeth knocked out', r.teeth), row('Favourite weapon', r.fav === 'fists' ? 'Bare hands' : OBJ[r.fav]?.name ?? r.fav), row('Longest throw', r.far.toFixed(1) + ' m'), row('Most in one hit', r.multi), row('Times knocked out', r.outs)),
       el('div.total', {}, el('span', { text: 'Bonus ' + money(r.bonus) }), el('b', { text: 'Earned this run ' + money(r.cash) }))),
-      el('div.wfoot', {}, this.o.videos.ready() && !this.doubled ? button('bigb.vid', { text: '▶ DOUBLE THE CASH' }, () => this.o.videos.double()) : null, button('bigb', { text: 'PLAY AGAIN' }, () => this.o.again(false)), button('bigb.night', { text: 'NIGHT SHIFT' }, () => this.o.again(true)))]
+      el('div.wfoot', {}, this.o.videos.ready() && !this.doubled ? button('bigb.vid', { text: '▶ DOUBLE THE CASH' }, () => this.o.videos.double()) : null, button('bigb', { text: 'PLAY AGAIN' }, () => this.o.again(false)), button('bigb.night', { text: 'NIGHT SHIFT' }, () => this.o.again(true)), button('bigb.stay', { text: 'BACK TO THE HUB' }, () => this.o.home()))]
   }
 }
