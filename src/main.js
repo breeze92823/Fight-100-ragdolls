@@ -328,11 +328,9 @@ onAction((name, down) => {
   if (name === 'block' && down) hud.hintUsed('block')
   game.combat.press(name, down)
 })
-// PLAY, or standing on the pad of a door. The very first time straight into a fight: no window before
-// the first punch.
+// PLAY, or standing on the pad of a door: always choose map, players and difficulty first, new players too.
 function play(bay) {
   if (!game.profile || traveling || windows.isOpen || hud.hub.isWaiting) return
-  if (!game.profile.stats.kos) return travel('start', { map: 'restaurant', level: 0, size: 1 })
   const st = game.board.b[bay]?.st ?? 'free'
   session.send('bay', bay === undefined ? {} : { bay })
   if (st === 'free') windows.open('start')
