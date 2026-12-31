@@ -258,8 +258,8 @@ body.touch .strip { bottom: calc(var(--sb) + 34vmin); }
 
 /* --- Phones ------------------------------------------------------------------------------------------- */
 @media (max-width: 760px), (max-height: 500px) {
-  .card { width: auto; grid-template-columns: auto auto; padding: 5px 9px; border-width: 2px; }
-  .card img { width: 30px; height: 30px; } .card .ct, .card .cbar { display: none; } .card .cn em { font-size: 14px; } .card .cn small { display: none; }
+  .card { width: auto; grid-template-columns: auto auto; padding: 4px 7px; border-width: 2px; }
+  .card img { width: 26px; height: 26px; } .card .ct, .card .cbar { display: none; } .card .cn em { font-size: 14px; } .card .cn small { display: none; }
   .card .cget { grid-column: auto; margin: 0 0 0 4px; padding: 0 9px; min-height: 30px; font-size: 11px; display: none; }
   .card { min-height: 44px; align-items: center; }
   .cash { font-size: 14px; padding: 5px 9px; }

@@ -167,7 +167,7 @@ function reserve(areas) {
   const under = (x0, x1, y1) => areas.reduce((m, a) => (a.left < x1 && a.left + a.width > x0 && a.top < y1 ? Math.max(m, a.top + a.height) : m), 0)
   const H = window.innerHeight
   s.setProperty('--top', under(W / 2 - 130, W / 2 + 130, H * 0.2) + 'px')
-  s.setProperty('--right-top', under(W - 200, W, H * 0.2) + 'px')
+  s.setProperty('--right-top', under(W - (W < 640 ? 98 : 200), W, H * 0.2) + 'px')
   s.setProperty('--left-top', under(0, 130, H * 0.6) + 'px')
 }
 bloxity.onReservedAreas(reserve)
