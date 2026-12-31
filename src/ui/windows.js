@@ -22,7 +22,7 @@ export class Windows {
     return this.g.profile
   }
   open(id, arg) {
-    const make = { shop: this.shop, book: this.book, star: this.rewards, results: this.results, leave: this.leave, settings: this.shop }[id]
+    const make = { shop: this.shop, book: this.book, star: this.rewards, results: this.results, leave: this.leave, classes: this.classes, settings: this.shop }[id]
     if (!make || !this.p) return
     const again = this.open_ === id
     this.arg = arg ?? (again ? this.arg : undefined)
@@ -160,6 +160,11 @@ export class Windows {
       this.g.hud.toast(`You won ${w.label}!`)
       this.refresh()
     }, 3350)
+  }
+
+  // Only the class everybody has. The others come with phase H5; until then nothing is promised for sale.
+  classes() {
+    return [this.head('CLASSES', ICON.brawler), el('div.wbody', {}, el('div.item', {}, el('span.big', { html: ICON.brawler }), el('div.it', {}, el('b', { text: 'Brawler' }), el('p', { text: 'Good with bare hands. Yours from the start.' })), button('buyb.on', { text: 'IN USE' }, () => {})), el('p.note', { text: 'More classes are on their way.' }))]
   }
 
   // Back to the hub: asked once, because a fight goes on without us.

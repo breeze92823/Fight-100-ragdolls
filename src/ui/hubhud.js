@@ -1,0 +1,153 @@
+// The hub's menu: Cash, keys and level, four tiles, the goal, one hint line, the bar with PLAY, and the
+// arrow at the edge of the screen. Where things go on each device is decided in style.css; nothing is
+// ever put in the top left corner, which belongs to Bloxity.
+import { Vector3 } from 'three'
+import { GIFT_AFTER } from '../shared/balance.js'
+import { HUB_BAYS, HUB_STANDS } from '../shared/hubLayout.js'
+import { ROOM } from '../shared/balance.js'
+import { button, el, ICON, money, time } from './dom.js'
+import { badges, nextStep } from './nextstep.js'
+
+const v = new Vector3()
+const KEYS = [['move', 'Move', 'W A S D'], ['look', 'Look', 'DRAG'], ['use', 'Use', 'E'], ['jump', 'Jump', 'SPACE']]
+
+export class HubHud {
+  // hud: the fight's HUD, whose goal card is shared. actions: { open(id, tab), play(), gift(), keys() }
+  constructor(hud, actions) {
+    this.hud = hud
+    this.act = actions
+    this.seen = new Set() // offers already looked at
+    this.step = null
+    this.cashN = el('b', { text: '$0' })
+    this.cash = el('div.chip.c-cash', {}, this.cashN)
+    this.keysB = button('chip.c-keys', { title: 'Keys', html: ICON.key }, () => actions.keys?.())
+    this.keysB.append((this.keysN = el('b', { text: '0' })), el('i', { text: '+' }))
+    this.level = el('div.chip.c-level', {}, (this.levelN = el('b', { text: 'LVL 1' })), el('div.lbar', {}, (this.levelF = el('i'))))
+    this.showKeys(null)
+    this.showLevel(null)
+    const tile = (id, name, icon, fn) => {
+      const t = button('tile.hub-' + id, { title: name }, fn)
+      t.append(el('span.pic', { html: icon }), (t.label = el('span.name', { text: name })), el('em', { text: '!' }))
+      return t
+    }
+    this.tiles = {
+      star: tile('star', 'REWARDS', ICON.star, () => actions.open('star')),
+      shop: tile('shop', 'SHOP', ICON.shop, () => actions.open('shop')),
+      gift: tile('gift', 'FREE GIFT', ICON.gift, () => actions.gift()),
+      // An event takes this place while it runs (phase H5).
+      book: tile('book', 'BOOK', ICON.book, () => actions.open('book')),
+    }
+    this.goal = el('div.hgoal')
+    this.right = el('div.hright', {}, el('div.chips', {}, this.cash, this.keysB, this.level), el('div.tiles', {}, Object.values(this.tiles)), this.goal)
+    this.play = button('play', { text: 'PLAY' }, () => actions.play())
+    this.classes = button('side.s-classes', { title: 'Classes' }, () => actions.open('classes'))
+    this.classes.append(el('span.perch', { html: ICON.brawler }), el('b', { text: 'CLASSES' }))
+    this.weapons = button('side.s-weapons', { title: 'Weapons' }, () => actions.open('shop', 'weapons'))
+    this.weapons.append(el('span.perch', {}, (this.weaponImg = el('img'))), el('b', { text: 'WEAPONS' }))
+    this.weaponImg.alt = ''
+    this.bar = el('div.hbar', {}, this.classes, this.play, this.weapons)
+    this.hint = button('hint', {}, () => this.step?.open && actions.open(...this.step.open))
+    this.hintT = [el('span'), el('b'), el('span')]
+    this.hint.append(...this.hintT)
+    this.edge = el('div.edge', { html: ICON.arrow })
+    this.keys = el('div.hkeys', {}, KEYS.map(([id, t, k]) => el('p.h-hub-' + id, {}, el('span', { text: t }), el('b.key', { text: k }))))
+    this.bayTags = HUB_BAYS.map(() => el('div.bayl', {}, el('b')))
+    this.root = el('div.hubhud', {}, this.right, this.edge, this.hint, this.bar, this.keys)
+    hud.root.append(this.root)
+    hud.world.append(...this.bayTags)
+  }
+  // In or out of the hub: the goal card moves along.
+  show(on) {
+    this.on = on
+    on ? this.goal.append(this.hud.card) : this.hud.right.prepend(this.hud.card)
+    if (!on) for (const e of this.bayTags) e.classList.remove('on')
+    this.t = 0
+  }
+  // Keys and levels arrive with phase H5. Until the profile has them, nothing is shown: no dead buttons.
+  showKeys(n) {
+    this.keysB.classList.toggle('hide', n === null)
+    if (n !== null) this.keysN.textContent = n
+  }
+  showLevel(n, have = 0, need = 1) {
+    this.level.classList.toggle('hide', n === null)
+    if (n === null) return
+    this.levelN.textContent = 'LVL ' + n
+    this.levelF.style.transform = `scaleX(${Math.min(1, have / need)})`
+  }
+  setProfile(p) {
+    this.p = p
+    const c = money(p.cash)
+    if (this.cashN.textContent !== c) this.cashN.textContent = c
+    const src = this.hud.act.thumb(p.weapon)
+    if (this.weaponImg.src !== src) this.weaponImg.src = src
+    this.t = 0
+  }
+  // The player looked at the shop: the same offer is not made again on this visit.
+  looked() {
+    if (this.step?.id.startsWith('buy-')) this.seen.add(this.step.id), (this.t = 0)
+  }
+  used(k) {
+    this.keys.querySelector('.h-hub-' + k)?.classList.add('used')
+  }
+
+  // Where the arrow leads: a stand's ring, or the nearest door with room
+  target(g) {
+    const to = this.step?.to
+    if (!to) return null
+    if (to !== 'bays') {
+      const r = HUB_STANDS.find((s) => s.id === to)?.ring
+      return r ? { x: r[0], z: r[1], r: r[2] } : null
+    }
+    let best = null
+    let d = 1e9
+    const p = g.me3
+    for (const b of HUB_BAYS) {
+      const l = Math.hypot(b.x - p.x, b.z - p.z)
+      if ((g.bays[b.i] ?? 0) < ROOM.fight && l < d) (d = l), (best = b)
+    }
+    return best && { x: best.x, z: best.z, r: 1.7 }
+  }
+  update(dt, g, camera, put) {
+    if (!this.on) return null
+    // Players behind each door
+    this.bayTags.forEach((e, k) => {
+      const b = HUB_BAYS[k]
+      if (!put(e, v.set(b.x, 2.1, b.z - 1.6), 1)) return e.classList.remove('on')
+      const n = g.bays[k] ?? 0
+      const text = `${n}/${ROOM.fight}`
+      if (e.t !== text) (e.firstChild.textContent = e.t = text), e.classList.toggle('busy', n >= ROOM.fight)
+    })
+    if ((this.t = (this.t ?? 0) - dt) <= 0) (this.t = 0.4), this.refresh(g)
+    // The arrow at the edge: only while the target is out of view
+    const to = this.target(g)
+    let side = ''
+    if (to) {
+      v.set(to.x, 1, to.z).applyMatrix4(camera.matrixWorldInverse)
+      const edge = -v.z * Math.tan((camera.fov * Math.PI) / 360) * camera.aspect
+      if (v.z > -0.5 || Math.abs(v.x) > edge * 0.94) side = v.x < 0 ? 'l' : 'r'
+    }
+    if (side !== this.side) (this.side = side), (this.edge.className = 'edge' + (side ? ' on ' + side : ''))
+    return to
+  }
+  refresh(g) {
+    const p = this.p
+    if (!p) return
+    const now = p.now + (performance.now() - (g.profAtMs ?? performance.now()))
+    // The gift's timer goes on between two profiles.
+    const rest = Math.max(0, GIFT_AFTER - p.gift.t - (g.time - (g.profAt ?? g.time)))
+    const b = badges(p, now)
+    this.tiles.star.classList.toggle('new', b.star)
+    this.tiles.gift.classList.toggle('new', b.gift)
+    const gt = b.gift ? 'OPEN IT!' : time(rest)
+    if (this.gt !== gt) this.tiles.gift.label.textContent = this.gt = gt
+    const s = nextStep(p, now, this.seen)
+    const key = s.id + s.text[1]
+    if (key === this.key) return
+    this.key = key
+    this.step = s
+    this.hintT.forEach((e, i) => (e.textContent = s.text[i]))
+    this.hint.classList.toggle('tap', !!s.open)
+    this.play.classList.toggle('call', s.tile === 'play')
+    for (const id in this.tiles) this.tiles[id].classList.toggle('call', s.tile === id)
+  }
+}

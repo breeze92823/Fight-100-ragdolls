@@ -19,7 +19,7 @@ The server is `../Fight-100-ragdolls-backend` (Colyseus + MongoDB, its own git r
 - `dolls/`: `crowd.js` draws all ragdolls instanced (6 body draw calls + hats), `doll.js` one ragdoll (interpolation, animation, springs, face, damage), `ragdoll.js` physics body, `faces.js` face atlas and shader, `poses.js`, `outfits.js`. At most 16 vertex attributes: heads skip skin and cloth.
 - `world/`: `kit.js` (vertex-coloured shapes, one shared material: `surf.x` gloss, `surf.y` glow), `models.js` (every object, origin = bottom centre = grip), `restaurant.js` (rooms as merged meshes; shells never cast shadows), `hub.js` (the warehouse; light is baked into vertex colours, one shadow map drawn once), `hubStands.js` (stand models and figures), `hubSigns.js` (all texts on one canvas, leaderboards on another).
 - `audio/synth.js` renders all sounds and music in a worker; `audio.js` plays them (voice limit, limiter, band layers).
-- `ui/`: `hud.js`, `windows.js`, `style.css`. `bloxity.js` is the only file that touches the SDK and never throws; `env.js` is the only source of Bloxity URLs.
+- `ui/`: `hud.js` (fight), `hubhud.js` (hub menu; `showKeys` / `showLevel` wait for phase H5), `nextstep.js` (the one hint and the badges, a tested pure function: only name what works), `windows.js`, `style.css` (positions per device under "Hub"). `game/guide.js`: floor arrows. `reserve()` in `main.js` sets `--win-*` so that windows stay clear of Bloxity's toolbar and chat. `bloxity.js` is the only file that touches the SDK and never throws; `env.js` is the only source of Bloxity URLs.
 
 ## Rules
 - Nothing is ever sold for Gems, Robux or real money. Cash only.

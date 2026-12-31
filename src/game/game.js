@@ -72,6 +72,7 @@ export class Game {
     })
     this.figures = new Figures(this.scene, this.crowd.blobs)
     this.peace = false // in the hub: nobody fights
+    this.me3 = player.position
     this.bays = []
     this.rests = []
     this.pushers = [] // kinematic capsules of nearby ragdolls: they shove chairs about
@@ -1421,7 +1422,7 @@ export class Game {
       if (s !== this.ring && s) audio.play('ring', { gain: 0.5, group: 'ui', vary: 0.03 })
       this.ring = s
       if (s) this.aimed = { ring: s }
-      return this.hud.prompt(s ? { text: s.open ? `OPEN ${s.name}` : s.id === 'event' ? s.name : `${s.name}: COMING SOON` } : null)
+      return this.hud.prompt(s ? { ring: true, text: s.open ? `OPEN ${s.name}` : s.id === 'event' ? s.name : `${s.name}: COMING SOON` } : null)
     }
     if (!this.combat.can() || this.fin) return this.hud.prompt(null)
     this.combat.look()

@@ -7,10 +7,9 @@ import { challenge, dailyReady, left, spinsNow, WEAPONS } from '../shared/econom
 import { GIFT_AFTER } from '../shared/balance.js'
 import { OBJ } from '../shared/objects.js'
 import { COARSE_POINTER } from '../config.js'
-import { ROOM } from '../shared/balance.js'
-import { HUB_BAYS } from '../shared/hubLayout.js'
 import { action, inputState, isLocked } from '../input.js'
 import { button, el, ICON, money, time } from './dom.js'
+import { HubHud } from './hubhud.js'
 
 const v = new Vector3()
 const key = (k) => el('b.key', { text: k })
@@ -32,8 +31,6 @@ export class Hud {
     this.leaveB = button('tool.leave', { html: ICON.door, title: 'Back to the hub' }, () => actions.leave())
     this.tools.append(this.leaveB)
     this.right = el('div.right', {}, this.card, el('div.rrow', {}, this.cashEl, this.tools))
-    this.playB = button('play', { text: 'PLAY' }, () => actions.play())
-    this.bayTags = HUB_BAYS.map(() => el('div.bayl', {}, el('b')))
     const pw = (id, name, k) => {
       const b = button('pw.pw-' + id, { html: ICON[id === 'nuke' ? 'nuke' : 'hole'], title: name }, () => action(id, true))
       const n = el('em')
@@ -78,9 +75,10 @@ export class Hud {
     this.cine = el('div.cine', {}, el('i'), el('i'), el('span', { text: 'Tap to skip' }))
     this.outEl = el('div.outs')
     this.offline = el('div.offline', { text: 'Playing offline: progress will not be saved' })
-    this.world = el('div.worldl', {}, this.bubbles.map((b) => b.e), this.tags.map((t) => t.e), this.bayTags, this.stand, this.mark)
-    root.append(this.hurtEl, this.splatEl, this.world, this.arc, ...this.warnPool, this.cross, this.promptEl, this.pops, this.comboEl, this.top, this.right, this.leftCol, this.vitals, el('div.mid', {}, this.heldEl, this.slotEl), this.hints, this.strip, this.bannerEl, this.toastEl, this.offline, this.playB, this.cine, this.outEl)
+    this.world = el('div.worldl', {}, this.bubbles.map((b) => b.e), this.tags.map((t) => t.e), this.stand, this.mark)
+    root.append(this.hurtEl, this.splatEl, this.world, this.arc, ...this.warnPool, this.cross, this.promptEl, this.pops, this.comboEl, this.top, this.right, this.leftCol, this.vitals, el('div.mid', {}, this.heldEl, this.slotEl), this.hints, this.strip, this.bannerEl, this.toastEl, this.offline, this.cine, this.outEl)
     document.body.append(root)
+    this.hub = new HubHud(this, actions)
     this.warns = []
     this.popI = 0
     this.hpNow = this.hpShown = PLAYER.hp
@@ -151,6 +149,7 @@ export class Hud {
     this.leftCol.classList.toggle('on', p.stats.kos > 0)
     this.tools.querySelector('.t-star').classList.toggle('new', dailyReady(p, p.now) || spinsNow(p, p.now) > 0)
     this.slot(g)
+    this.hub.setProfile(p)
   }
   slot(g) {
     if (!g.profile) return
@@ -278,6 +277,7 @@ export class Hud {
       }
     }
     const text = p?.text ?? ''
+    if (text !== this.promptS) this.root.classList.toggle('inring', !!p?.ring)
     if (text !== this.promptS) (this.promptS = text), (this.promptT.textContent = text), this.promptEl.classList.toggle('on', !!text), this.root.classList.toggle('cangrab', !!text)
     this.aimT = p?.thing ?? null
   }
@@ -360,15 +360,8 @@ export class Hud {
       put(t.e, v, Math.max(0.6, 1.1 - far * 0.035))
     }
     for (; i < this.tags.length; i++) if (this.tags[i].n) off(this.tags[i].e), (this.tags[i].n = '')
-    // Garage doors: who is behind them
-    if (g.peace || this.bayOn) this.bayTags.forEach((e, k) => {
-      const b = HUB_BAYS[k]
-      if (!g.peace || !put(e, v.set(b.x, 2.1, b.z - 1.6), 1)) return off(e)
-      const n = g.bays[k] ?? 0
-      const text = `${n}/${ROOM.fight}`
-      if (e.t !== text) (e.firstChild.textContent = e.t = text), e.classList.toggle('busy', n >= ROOM.fight)
-    })
-    this.bayOn = g.peace
+    // The hub's menu; returns where the arrows should lead
+    this.guideTo = this.hub.update(dt, g, camera, put)
     if (this.standW) put(this.stand, v.set(this.standS.x, 2.55, this.standS.z))
     g.fx.outline(this.aimT)
     // Boss: a marker until the fight begins

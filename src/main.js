@@ -9,6 +9,7 @@ import { COARSE_POINTER, DEV_SERVER, REDUCED_MOTION, START_MODE } from './config
 import { addBox as fixedBox, initPhysics, stepPhysics } from './engine/physics.js'
 import { View } from './engine/view.js'
 import { Game } from './game/game.js'
+import { Guide } from './game/guide.js'
 import { Net } from './game/net.js'
 import { Session } from './game/session.js'
 import { action, allowLock, clearInput, install as installInput, inputState, onAction, releaseLock, requestLock } from './input.js'
@@ -71,6 +72,7 @@ function enterPlace(id) {
     allowLock(!hub)
     if (hub) releaseLock()
     document.body.classList.toggle('hub', hub)
+    hud.hub.show(hub)
     setMode(modeOf[hub ? 'hub' : 'fight'])
     if (platform.death) bloxity.deathHide(), (platform.death = null)
     if (game.profile) hud.count(left(game.profile), true)
@@ -129,7 +131,11 @@ const session = new Session((t, d) => game.on(t, d))
 const act = (m) => session.send('act', m)
 const hud = new Hud({
   thumb: (id) => view.thumb(id),
-  open: (id) => windows.open(id),
+  open: (id, tab) => {
+    if (traveling) return
+    if (tab) windows.tab = tab
+    windows.open(id)
+  },
   claim: () => claim(),
   gift: () => (game.giftReady() ? act({ do: 'gift' }) : hud.toast('Keep playing. Your gift is on its way!')),
   recharge: () => act({ do: 'recharge' }),
@@ -172,11 +178,12 @@ const platform = {
 const game = new Game({ view, session, hud, platform })
 game.practice = gym
 const videos = createVideos({ session, hud, bloxity, game, windows: () => windows })
+const guide = new Guide(view.scene)
 const windows = new Windows(game, {
   thumb: (id) => view.thumb(id),
   videos,
   onOpen: (id) => {
-    if (id === 'shop') videos.fresh()
+    if (id === 'shop') videos.fresh(), hud.hub.looked()
     game.locked = true
     player.frozen = true
     clearInput()
@@ -252,6 +259,14 @@ function reserve(areas) {
   s.setProperty('--top', under(W / 2 - 130, W / 2 + 130, H * 0.2) + 'px')
   s.setProperty('--right-top', under(W - (W < 640 ? 98 : 200), W, H * 0.2) + 'px')
   s.setProperty('--left-top', under(0, 130, H * 0.6) + 'px')
+  // Windows stay clear of the toolbar and the chat too: narrower, beside them, or below them.
+  const side = areas.reduce((m, a) => (a.left < 40 && a.top < H * 0.5 ? Math.max(m, a.left + a.width) : m), 0)
+  const free = W - 2 * (side + 8)
+  const beside = free < 560 && H <= 500 && W - side > 380
+  const wide = free >= 560 ? Math.min(720, free) : 720
+  s.setProperty('--win-w', wide + 'px')
+  s.setProperty('--win-l', (beside ? side + 8 : 10) + 'px')
+  s.setProperty('--win-t', (beside || free >= 560 ? 8 : under(0, W, H * 0.45) + 8) + 'px')
 }
 bloxity.onReservedAreas(reserve)
 
@@ -280,6 +295,7 @@ onAction((name, down) => {
 function useRing() {
   const r = game.aimed?.ring
   if (!r?.open || windows.isOpen || traveling) return
+  hud.hub.used('use')
   if (r.open[1]) windows.tab = r.open[1]
   windows.open(r.open[0])
 }
@@ -350,7 +366,7 @@ createPlayerBody({
     view.fx.dust(player.position.x, player.position.y, player.position.z, 6, 0.7)
     game.hands.kick(0, -Math.min(1.4, s * 0.12))
   },
-  jump: () => (audio.play('jump', { gain: 0.3 }), hud.hintUsed('jump')),
+  jump: () => (audio.play('jump', { gain: 0.3 }), hud.hintUsed('jump'), hud.hub.used('jump')),
 })
 await new Promise((resolve) => {
   const off = bloxity.subscribeAuth((s) => s.ready && setTimeout(() => (off(), resolve())))
@@ -429,6 +445,12 @@ function tick(dt) {
   const c = game.combat
   view.hands.update(w, { dx, dy, speed: Math.hypot(player.velocity.x, player.velocity.z), air: !player.grounded, block: c.block, charge: c.charge, chargeSide: 0, aimThrow: c.throwing, hide: game.me.st !== 'play' || !fp, dur: game.me.dur })
   hud.update(dt, game, view.camera, window.innerWidth, window.innerHeight)
+  guide.update(dt, player.renderPosition, game.peace && !traveling && !windows.isOpen ? hud.guideTo : null)
+  if (game.peace && !hud.hub.learned) {
+    // The key hints go away one by one, as soon as they were used.
+    if (Math.hypot(player.velocity.x, player.velocity.z) > 2) hud.hub.used('move')
+    if (Math.abs(dx) > 4 && inputState.device === 'mouse') hud.hub.used('look')
+  }
   document.body.classList.toggle('full', game.me.power >= 100)
   document.body.classList.toggle('holding', !!c.held)
   document.body.classList.toggle('cangrab', !!game.aimed)

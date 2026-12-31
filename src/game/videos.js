@@ -29,7 +29,7 @@ export function createVideos({ session, hud, bloxity, game, windows }) {
   // A small card now and then, only at a calm moment and only when Bloxity says so.
   let card = null
   setInterval(async () => {
-    if (card || session.offline || !bloxity.adsReady() || windows().isOpen || game.me.st !== 'play' || game.heat > 0.15 || wait() || document.hidden) return
+    if (card || game.peace || session.offline || !bloxity.adsReady() || windows().isOpen || game.me.st !== 'play' || game.heat > 0.15 || wait() || document.hidden) return
     const c = await bloxity.videoConfig()
     if (c?.items) config(c)
     if (!items?.some((i) => !mine(i)) || c?.popup?.enabled === false || !(await bloxity.takePopupTurn())) return
