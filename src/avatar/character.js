@@ -149,6 +149,11 @@ export async function loadBaseCharacter() {
     root.traverse((o) => {
       if (o.name) root.nodes[o.name] = o
     })
+    // Rest transforms in model space, for accessories that are placed there (hands, shoes).
+    root.updateMatrixWorld(true)
+    const inv = root.matrixWorld.clone().invert()
+    root.rest = {}
+    for (const n of ['ArmL2_leaf', 'ArmR2_leaf', 'LegL2_leaf', 'LegR2_leaf']) if (root.nodes[n]) root.rest[n] = inv.clone().multiply(root.nodes[n].matrixWorld)
     root.scale.setScalar(PLAYER_DIMS.height / RIG_HEIGHT)
     return root
   } catch (err) {

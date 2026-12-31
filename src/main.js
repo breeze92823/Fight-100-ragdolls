@@ -1,184 +1,367 @@
-import { ACESFilmicToneMapping, Clock, Group, PCFSoftShadowMap, PerspectiveCamera, Scene, SRGBColorSpace, WebGLRenderer } from 'three'
-import { CAMERA, graphicsPreset, RENDER } from './config.js'
+// Boot: Bloxity SDK -> renderer -> physics -> the restaurant -> a server (or this browser) -> loop.
+import './ui/style.css'
 import * as bloxity from './bloxity.js'
-import { install as installInput, onKey } from './input.js'
+import * as audio from './audio/audio.js'
+import { player, createPlayerBody, interpolate, placePlayer } from './player.js'
+import { getYaw, setCameraSensitivity, update as updateCamera } from './camera.js'
+import { COARSE_POINTER, DEV_SERVER, REDUCED_MOTION } from './config.js'
+import { addBox, initPhysics, stepPhysics } from './engine/physics.js'
+import { View } from './engine/view.js'
+import { Game } from './game/game.js'
+import { Net } from './game/net.js'
+import { Session } from './game/session.js'
+import { action, clearInput, install as installInput, inputState, onAction, releaseLock, requestLock } from './input.js'
+import { isFirstPerson, onModeChanged, toggleMode } from './modes.js'
+import { CEILING, footprint, GYM, RESTAURANT, wallBoxes } from './shared/layout.js'
+import { PRICES } from './shared/balance.js'
+import { WEAPONS } from './shared/economy.js'
 import { installTouch } from './touch.js'
-import { createPlayerBody, interpolate as interpolatePlayer, player, resetPlayer, respawn } from './player.js'
-import { setCameraSensitivity, syncYawToPlayer, update as updateCamera } from './camera.js'
-import { onModeChanged, toggleMode } from './modes.js'
-import { bodyCount, initPhysics, stepPhysics } from './physics.js'
-import { createLighting } from './lighting.js'
-import { buildGround, createWorld, landColliders } from './world.js'
-import { createPostFx } from './postfx.js'
-import { setNeonBloom } from './propkit.js'
-import { buildDefaultCharacter, loadBaseCharacter } from './avatar/character.js'
-import { applyProportions, attachEquippedAccessories } from './avatar/loader.js'
-import { disposeAnimator, makeAnimator } from './avatar/animator.js'
+import { el } from './ui/dom.js'
+import { Hud } from './ui/hud.js'
+import { Windows } from './ui/windows.js'
+import { createVideos } from './game/videos.js'
 
-// Boot order: Bloxity SDK -> renderer -> Rapier (async wasm) -> ground + sky + lighting,
-// player body -> avatar (async, swaps in when ready) -> loop. The SDK is optional at every step.
-let lighting = null
-let renderer = null
-let postfx = null
-
-// Settings come from the portal's settings menu (or their defaults offline).
-function applySetting(key, value) {
-  if (key === 'camera_sensitivity') setCameraSensitivity(value)
-  else if (key === 'fullscreen') bloxity.requestFullscreen(value)
-  else if (key === 'graphics_quality' && renderer) {
-    const next = graphicsPreset(value)
-    renderer.shadowMap.enabled = next.shadows
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, next.dpr))
-    lighting?.setShadows(next)
-    postfx?.configure(next)
-    setNeonBloom(next.bloom)
-    postfx?.setSize(window.innerWidth, window.innerHeight)
-  }
+const boot = document.getElementById('boot')
+const bar = boot.querySelector('i')
+const say = (text, k) => {
+  boot.querySelector('p').textContent = text
+  bar.style.transform = `scaleX(${k})`
+  bloxity.loadingStep(text)
 }
-bloxity.onSetting(applySetting)
+const nextFrame = () => new Promise((r) => setTimeout(r, 0))
+
 bloxity.init()
+audio.initAudio()
+say('Setting the tables', 0.15)
+const gym = import.meta.env.DEV && location.search.includes('gym')
+const layout = gym ? GYM : RESTAURANT
+const physics = initPhysics()
+await Promise.race([Promise.all(['900 40px Mont', '800 20px Mont', '600 20px Fred'].map((f) => document.fonts.load(f))), new Promise((r) => setTimeout(r, 2000))]).catch(() => {})
+const view = new View(bloxity.settings.graphics_quality, layout)
+say('Heating the grill', 0.4)
+await nextFrame()
+await physics
+buildColliders(layout)
+say('Stuffing the ragdolls', 0.6)
+await nextFrame()
 
-// --- Renderer ---------------------------------------------------------------
-const preset = graphicsPreset(bloxity.settings.graphics_quality)
-renderer = new WebGLRenderer({ antialias: preset.antialias, powerPreference: 'high-performance' })
-renderer.outputColorSpace = SRGBColorSpace
-renderer.toneMapping = ACESFilmicToneMapping
-renderer.toneMappingExposure = RENDER.exposure
-renderer.shadowMap.enabled = preset.shadows
-renderer.shadowMap.type = PCFSoftShadowMap
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, preset.dpr))
-document.body.appendChild(renderer.domElement)
-installInput(() => bloxity.showMenu(), renderer.domElement) // Esc opens the portal menu
-
-const scene = new Scene()
-const camera = new PerspectiveCamera(CAMERA.fov, 1, CAMERA.near, CAMERA.far)
-postfx = createPostFx(renderer, scene, camera)
-postfx.configure(preset)
-
-function resize() {
-  renderer.setSize(window.innerWidth, window.innerHeight)
-  postfx.setSize(window.innerWidth, window.innerHeight)
-  camera.aspect = window.innerWidth / window.innerHeight
-  camera.updateProjectionMatrix()
+// --- Game, HUD, windows ------------------------------------------------------------------------------
+const session = new Session((t, d) => game.on(t, d))
+const act = (m) => session.send('act', m)
+const hud = new Hud({
+  thumb: (id) => view.thumb(id),
+  open: (id) => windows.open(id),
+  claim: () => claim(),
+  gift: () => (game.giftReady() ? act({ do: 'gift' }) : hud.toast('Keep playing. Your gift is on its way!')),
+  recharge: () => act({ do: 'recharge' }),
+  buyStand: (id) => act({ do: 'weapon', id }),
+  acted: (a) => acted(a),
+  no: (n) => windows.isOpen && n.why === 'cash' && windows.refresh(),
+})
+function claim() {
+  if (!game.profile) return
+  act({ do: game.profile.knuckles ? 'swap' : 'knuckles' })
 }
-window.addEventListener('resize', resize)
-resize()
+function acted(a) {
+  const say2 = { weapon: a.id && `${WEAPONS[a.id]?.name} ready. Press 1!`, power: 'Power-up bought!', knuckles: 'Brass Knuckles on!', recharge: 'Good as new!', gift: a.got?.weapon ? 'You got the GIANT HAMMER!' : 'Gift: $500 and a power-up!' }[a.do]
+  if (say2) hud.toast(say2)
+  if (a.do === 'spin') windows.spun(a.got)
+  else if (a.do === 'daily') hud.toast('Daily reward taken!')
+  if (a.do === 'weapon' && game.me.hold === -1) game.hands.hold(a.id)
+}
+const platform = {
+  avatar: bloxity.avatarPlatform,
+  playerJoined: bloxity.playerJoined,
+  died: () => death(),
+  alive: () => (bloxity.deathHide(), bloxity.gameplay(true), bloxity.screen('gameplay')),
+  cleared: (r) => {
+    game.cheering = true
+    videos.finished()
+    windows.open('results', r)
+    bloxity.gameplay(false)
+    bloxity.screen('results')
+  },
+}
+const game = new Game({ view, session, hud, platform })
+game.layout = layout
+game.practice = gym
+const videos = createVideos({ session, hud, bloxity, game, windows: () => windows })
+const windows = new Windows(game, {
+  thumb: (id) => view.thumb(id),
+  videos,
+  onOpen: (id) => {
+    game.locked = true
+    player.frozen = true
+    clearInput()
+    releaseLock()
+    hold('window', true)
+    if (id !== 'results') bloxity.screen('panel')
+  },
+  onClose: () => {
+    game.locked = false
+    player.frozen = game.me.st !== 'play'
+    hold('window', false)
+    bloxity.screen('gameplay')
+    if (inputState.device === 'mouse') requestLock()
+  },
+  again: (night) => {
+    session.send('run', { night })
+    game.cheering = false
+    windows.close()
+    bloxity.gameplay(true)
+  },
+})
+game.hello = (h) => {
+  hud.offline.classList.toggle('on', !h.saved)
+  hud.offline.textContent = session.offline ? 'Playing offline: progress will not be saved' : 'Playing as a guest: sign in to save your progress'
+  videos.config(h.video)
+}
+const profileWas = game.e_profile
+game.e_profile = function (p) {
+  game.profAt = game.time
+  game.profAtMs = performance.now()
+  profileWas.call(game, p)
+  if (windows.isOpen && !windows.spinning) windows.refresh()
+}
+view.onApply = (now) => {
+  game.maxRag = now.ragdolls
+  game.things.maxMoving = now.movers
+  game.near = game.things.near = COARSE_POINTER ? 11 : now.shadows ? 40 : 20
+}
+view.apply()
 
-for (const key of Object.keys(bloxity.settings)) applySetting(key, bloxity.settings[key])
-
-// --- Physics + ground + sky --------------------------------------------------
-bloxity.loadingStep('Starting physics')
-await initPhysics()
-
-lighting = createLighting(scene, renderer, preset)
-const world = createWorld(scene) // the sea and clouds
-buildGround(scene)
-landColliders()
-createPlayerBody()
-syncYawToPlayer()
-
-// --- Player avatar ----------------------------------------------------------
-// The Bloxity base rig (player.glb; procedural fallback if it fails), dressed
-// with the signed-in player's equipped cosmetics and body proportions. It
-// rebuilds on customizer edits and sign-in/out.
-const playerGroup = new Group()
-scene.add(playerGroup)
-let avatar = null
-let animator = null
-let generation = 0
-let avatarReady = false
-
-function setAvatar(next) {
-  if (avatar) playerGroup.remove(avatar)
-  disposeAnimator(animator)
-  avatar = next
-  playerGroup.add(avatar)
-  animator = makeAnimator(avatar)
+// While a window or an ad is open the stage keeps this player safe; offline everything stops.
+const holds = new Set()
+function hold(why, on) {
+  on ? holds.add(why) : holds.delete(why)
+  session.paused = holds.size > 0
+  if (!session.offline) session.send('hold', { on: holds.size > 0 })
 }
 
-setAvatar(buildDefaultCharacter()) // visible immediately; replaced once the rig loads
+// --- Settings from the portal ----------------------------------------------------------------------------
+const fps = el('div.hide', { id: 'fps' })
+document.body.append(fps)
+function setting(key, value) {
+  if (key === 'graphics_quality') view.quality !== value && view.setQuality(value)
+  else if (key === 'master_volume') audio.setVolumes({ master: value / 100 })
+  else if (key === 'music_volume') audio.setVolumes({ music: value / 100 })
+  else if (key === 'camera_sensitivity') setCameraSensitivity(value)
+  else if (key === 'fullscreen') bloxity.requestFullscreen(value)
+  else if (key === 'show_fps') fps.classList.toggle('hide', !value)
+}
+bloxity.onSetting(setting)
+for (const k of Object.keys(bloxity.settings)) setting(k, bloxity.settings[k])
+view.fx.calm = REDUCED_MOTION
 
-async function loadAvatar() {
-  // The SDK fires twice per change (optimistic + confirmed); only the newest load may land.
-  const mine = ++generation
-  try {
-    const group = await loadBaseCharacter()
-    if (mine !== generation) return
-    const equipped = bloxity.authState.user ? bloxity.getEquippedAvatar() : null
-    await attachEquippedAccessories(group, equipped, { skinTextureUrl: bloxity.getSkinTextureUrl() })
-    if (mine !== generation) return
-    applyProportions(group, bloxity.authState.user ? bloxity.getProportions() : null)
-    setAvatar(group)
-  } finally {
-    if (mine === generation) avatarReady = true
+// The HUD keeps out of what Bloxity draws over the page.
+function reserve(areas) {
+  const W = window.innerWidth
+  const s = document.documentElement.style
+  const under = (x0, x1, y1) => areas.reduce((m, a) => (a.left < x1 && a.left + a.width > x0 && a.top < y1 ? Math.max(m, a.top + a.height) : m), 0)
+  const H = window.innerHeight
+  s.setProperty('--top', under(W / 2 - 130, W / 2 + 130, H * 0.2) + 'px')
+  s.setProperty('--right-top', under(W - 200, W, H * 0.2) + 'px')
+  s.setProperty('--left-top', under(0, 130, H * 0.6) + 'px')
+}
+bloxity.onReservedAreas(reserve)
+
+// --- Input ---------------------------------------------------------------------------------------------------
+installInput(() => (windows.isOpen && !windows.sticky ? windows.close() : bloxity.showMenu()), view.renderer.domElement, () => !windows.isOpen && !holds.size)
+installTouch()
+onAction((name, down) => {
+  if (game.fin && down) return game.skip()
+  if (down && name === 'grab' && game.aimed?.stand) {
+    const s = game.aimed.stand
+    return act({ do: 'weapon', id: s.id })
   }
-}
+  if (down && (name === 'nuke' || name === 'blackhole')) return session.send('use', { id: name })
+  if (down && name === 'claim') return claim()
+  if (down && name === 'camera') return toggleMode()
+  if (name === 'mouse') return hud.hintUsed('mouse')
+  if (name === 'block' && down) hud.hintUsed('block')
+  game.combat.press(name, down)
+})
+window.addEventListener('keydown', (e) => {
+  if (e.repeat || e.ctrlKey || e.metaKey || !{ KeyB: 1, KeyN: 1, KeyG: 1 }[e.code]) return
+  const id = { KeyB: 'shop', KeyN: 'book', KeyG: 'star' }[e.code]
+  windows.open_ === id ? windows.close() : !windows.isOpen && windows.open(id)
+})
+onModeChanged(() => {
+  if (game.avatar) game.avatar.show = !isFirstPerson()
+  if (game.mine) game.ownModel(game.mine, !isFirstPerson() && game.me.hold === -1 ? game.me.weapon : '')
+})
 
-let signedIn = null
+// --- Bloxity events ---------------------------------------------------------------------------------------------
+bloxity.onBreak((on) => {
+  audio.setPaused('ad', on)
+  hold('ad', on)
+  if (on) clearInput(), releaseLock()
+})
+document.addEventListener('visibilitychange', () => {
+  hold('hidden', document.hidden)
+  if (document.hidden) clearInput()
+})
+bloxity.onRespawnRequest(() => (game.me.st === 'out' ? session.send('back') : placePlayer(layout.spawn.x, 0.02, layout.spawn.z, layout.spawn.a)))
+bloxity.onEmote((id, on) => session.send('emote', { id, on }))
+bloxity.onChat((m, text, seconds) => {
+  // Which player said it: by account, then by name
+  for (const [id, o] of game.others) if ((m.userId && String(m.userId) === o.info.uid) || m.username === o.info.name || m.displayName === o.info.name) return hud.chat(id, text, seconds)
+})
+const sendLook = () => (game.setAvatar(bloxity.myLook()), !session.offline && session.send('look', bloxity.myLook()))
+bloxity.onAvatarChanged(sendLook)
+bloxity.onProportionsChanged(sendLook)
+let uid = null
 bloxity.subscribeAuth((s) => {
-  const now = !!s.user
-  if (now !== signedIn) {
-    signedIn = now
-    loadAvatar() // also runs once at start to swap in the real rig
+  const now = s.user?._id ?? ''
+  if (uid !== null && now !== uid) {
+    if (!session.offline) session.send('identify', { token: bloxity.getToken() })
+    sendLook()
   }
+  if (s.ready) uid = now
 })
-bloxity.onAvatarChanged(loadAvatar)
-bloxity.onProportionsChanged(() => applyProportions(avatar, bloxity.getProportions()))
-bloxity.onRespawnRequest(respawn)
-
-// --- Modes + keys --------------------------------------------------------------
-onModeChanged((mode) => {
-  playerGroup.visible = mode !== 'player' // first person: you are the camera
-})
-onKey('KeyV', toggleMode)
-onKey('KeyN', () => lighting.toggleDayNight())
-onKey('KeyR', respawn)
-installTouch({ mode: toggleMode, day: () => lighting.toggleDayNight(), respawn })
-
-// --- Loop -------------------------------------------------------------------
-const clock = new Clock()
-let shownLoading = true
-let readySince = 0
-
-renderer.setAnimationLoop(() => {
-  const dt = Math.min(clock.getDelta(), 0.1) // clamp huge frames (tab switch, breakpoint)
-  const elapsed = clock.elapsedTime
-
-  stepPhysics(dt) // runs the player controller + world at the fixed rate, interpolates bodies
-  interpolatePlayer()
-
-  const p = player.renderPosition
-  playerGroup.position.set(p.x, p.y, p.z)
-  playerGroup.rotation.y = player.facing
-  animator?.update(dt, {
-    grounded: player.grounded,
-    speed: Math.hypot(player.velocity.x, player.velocity.z),
-    verticalVelocity: player.velocity.y,
-    turn: 0,
-  })
-
-  updateCamera(camera, dt)
-  world.update(dt, elapsed)
-  lighting.update(dt, playerGroup.position)
-  postfx.render()
-
-  // Loading ends once the scene has drawn and the avatar has had its chance (max ~5 s).
-  if (shownLoading) {
-    readySince += dt
-    if (avatarReady || readySince > 5) {
-      shownLoading = false
-      bloxity.notifyFirstFrame()
-    }
+// Knocked out: Bloxity's own screen counts down where there is one; the revive video is optional.
+async function death() {
+  bloxity.gameplay(false)
+  const D = bloxity.deathShow()
+  D?.onCountdown?.((s) => s <= 0 && hud.backB?.classList.remove('off'))
+  if (await bloxity.canRevive()) {
+    if (game.me.st !== 'out') return
+    const { button } = await import('./ui/dom.js')
+    hud.reviveB.replaceChildren(button('bigb.vid', { text: '▶ GET BACK UP!' }, async () => {
+      const token = await bloxity.watchRevive()
+      if (token) session.offline ? session.stage.revive('me') : session.send('revive', { token })
+    }))
   }
-})
-
-window.addEventListener('beforeunload', bloxity.teardown)
-
-// Dev-only console hook, e.g. __game.teleport(-24, 0, 6, Math.PI / 2)
-if (import.meta.env.DEV) {
-  const teleport = (x, y, z, facing = player.facing) => {
-    resetPlayer({ x, y, z }, facing)
-    syncYawToPlayer()
-  }
-  window.__game = { player, scene, renderer, camera, postfx, bodies: bodyCount, toggleMode, teleport }
 }
+
+// --- Start ---------------------------------------------------------------------------------------------------------
+createPlayerBody({
+  land: (s) => {
+    audio.play('land', { gain: Math.min(0.9, s / 12) })
+    view.fx.dust(player.position.x, player.position.y, player.position.z, 6, 0.7)
+    game.hands.kick(0, -Math.min(1.4, s * 0.12))
+  },
+  jump: () => (audio.play('jump', { gain: 0.3 }), hud.hintUsed('jump')),
+})
+await new Promise((resolve) => {
+  const off = bloxity.subscribeAuth((s) => s.ready && setTimeout(() => (off(), resolve())))
+})
+say('Opening the doors', 0.8)
+game.setAvatar(bloxity.myLook())
+async function goOnline() {
+  const net = new Net(session, {
+    onHello: () => {},
+    onState: (st) => {
+      if (st === 'lost') hud.toast('Connection lost. Holding your place...')
+      else if (st === 'back' || st === 'new') session.attach(net), hud.toast('Back in the restaurant!')
+      else if (st === 'offline') local(), hud.toast('No server. You can keep fighting, but progress will not be saved.')
+      else if (st === 'kicked') hud.toast('You are playing in another window.')
+    },
+  })
+  net.friends = await Promise.race([bloxity.friendIds(), new Promise((r) => setTimeout(r, 1200, []))])
+  session.net = net
+  session.offline = false
+  await net.connect(60_000)
+  session.attach(net)
+  net.onState = net.onState.bind(net)
+}
+const local = () => session.startLocal(layout, { name: bloxity.displayName(), profile: session.offline ? undefined : game.profile ?? undefined })
+if (!gym && (DEV_SERVER || bloxity.canResolveServer())) {
+  try {
+    await goOnline()
+  } catch (err) {
+    console.warn('[net] no server, playing in this browser', err?.message)
+    session.net?.room?.leave?.()
+    if (session.net) session.net.closed = true
+    local()
+  }
+} else local()
+say('Order up!', 1)
+
+let last = performance.now()
+let frames = 0
+view.renderer.setAnimationLoop((now) => {
+  const dt = Math.min(0.1, Math.max(0.0001, (now - last) / 1000))
+  last = now
+  tick(dt)
+  if (++frames === 3) {
+    boot.classList.add('out')
+    setTimeout(() => boot.remove(), 500)
+    bloxity.notifyFirstFrame()
+    bloxity.gameplay(true)
+    bloxity.screen('gameplay')
+  }
+})
+function tick(dt) {
+  const dx = inputState.look.dx
+  const dy = inputState.look.dy
+  const w = holds.has('ad') || holds.has('hidden') ? 0.0001 : game.update(dt)
+  stepPhysics(w)
+  interpolate()
+  updateCamera(view.camera, dt, { down: game.me.st === 'out' })
+  view.camera.updateMatrixWorld()
+  game.late(dt, w)
+  view.light(dt, game.room, player.renderPosition, game.time)
+  view.fx.update(w, view.camera, player.position)
+  if (view.weather && Math.random() < dt * 14) {
+    const p = player.position
+    const c = { confetti: null, snow: '#ffffff', petals: '#ffb3d1' }[view.weather]
+    view.fx.bit(p.x + (Math.random() - 0.5) * 9, 4.4, p.z + (Math.random() - 0.5) * 9, 0, -0.5, 0, 0.05, 0.005, 0.05, c ?? ['#ff4f8b', '#ffd23d', '#4ec3ff', '#6fe07a'][(Math.random() * 4) | 0], 5, 1)
+  }
+  const fp = isFirstPerson() && !game.fin
+  const c = game.combat
+  view.hands.update(w, { dx, dy, speed: Math.hypot(player.velocity.x, player.velocity.z), air: !player.grounded, block: c.block, charge: c.charge, chargeSide: 0, aimThrow: c.throwing, hide: game.me.st !== 'play' || !fp, dur: game.me.dur })
+  hud.update(dt, game, view.camera, window.innerWidth, window.innerHeight)
+  document.body.classList.toggle('full', game.me.power >= 100)
+  document.body.classList.toggle('holding', !!c.held)
+  document.body.classList.toggle('cangrab', !!game.aimed)
+  view.render(dt, fp && view.hands.root.visible)
+  if (!fps.classList.contains('hide')) fps.textContent = `${Math.round(view.frames.fps)} fps`
+}
+window.addEventListener('pagehide', bloxity.teardown)
+
+// Walls, furniture, floor and stage as fixed boxes
+function buildColliders(L) {
+  const [x0, z0, x1, z1] = L.bounds
+  addBox(x0 - 4, -1, z0 - 4, x1 + 4, 0, z1 + 4)
+  addBox(x0 - 4, CEILING, z0 - 4, x1 + 4, CEILING + 1, z1 + 4)
+  for (const w of L.walls) for (const b of wallBoxes(w)) addBox(...b)
+  // Glass, blinds and closed doors in the openings; the serving pass stays open for flying plates.
+  for (const w of L.walls) for (const [a, b, kind, sill, top] of w.gaps) {
+    if (kind === 'door' || kind === 'pass') continue
+    w.axis === 'x' ? addBox(a, sill, w.at - 0.05, b, top, w.at + 0.05) : addBox(w.at - 0.05, sill, a, w.at + 0.05, top, b)
+  }
+  for (const f of L.fix) {
+    if (!f.solid || f.t === 'booth' || f.t === 'panicroom') continue
+    const [w, d] = footprint(f)
+    const y = f.y ?? 0
+    addBox(f.x - w / 2, y, f.z - d / 2, f.x + w / 2, y + f.h, f.z + d / 2)
+  }
+  for (const f of L.fix) {
+    if (f.t === 'booth') {
+      for (const s of [-1, 1]) {
+        const c = f.x + s * (f.w / 2 - 0.42)
+        addBox(c - 0.42, 0, f.z - f.d / 2, c + 0.42, 0.5, f.z + f.d / 2)
+        addBox(c + (s > 0 ? 0.12 : -0.4), 0, f.z - f.d / 2, c + (s > 0 ? 0.4 : -0.12), 1.15, f.z + f.d / 2)
+      }
+      addBox(f.x - 0.47, 0.68, f.z - f.d / 2 + 0.03, f.x + 0.47, 0.78, f.z + f.d / 2 - 0.03)
+      addBox(f.x - 0.15, 0, f.z - 0.15, f.x + 0.15, 0.7, f.z + 0.15)
+    } else if (f.t === 'panicroom') {
+      addBox(f.x - f.w / 2 - 0.06, 0, f.z - f.d / 2, f.x - f.w / 2 + 0.06, f.h, f.z + f.d / 2)
+      addBox(f.x - f.w / 2, 0, f.z + f.d / 2 - 0.06, f.x + f.w / 2, f.h, f.z + f.d / 2 + 0.06)
+    } else if (f.t === 'cubicle') {
+      addBox(f.x - f.w / 2, 0.2, f.z - f.d / 2 - 0.03, f.x + f.w / 2, f.h, f.z - f.d / 2 + 0.03)
+      for (const s of [-1, 1]) addBox(f.x + f.w / 2 - 0.02, 0, f.z + s * 0.45 + (s > 0 ? 0 : -(f.d - 0.9) / 2), f.x + f.w / 2 + 0.05, f.h, f.z + s * 0.45 + (s > 0 ? (f.d - 0.9) / 2 : 0))
+      if (f.n === 3) addBox(f.x - f.w / 2, 0.2, f.z + f.d / 2 - 0.03, f.x + f.w / 2, f.h, f.z + f.d / 2 + 0.03)
+    } else if (f.t === 'riser') addBox(f.x - f.w / 2, f.y, f.z - f.d / 2, f.x + f.w / 2, f.y + f.h, f.z + f.d / 2)
+    else if (f.t === 'pallet') addBox(f.x - f.w / 2, 0, f.z - f.d / 2, f.x + f.w / 2, f.h, f.z + f.d / 2)
+    else if (f.t === 'frack' || f.t === 'rack') addBox(f.x - f.w / 2, 0.4, f.z - f.d / 2, f.x + f.w / 2, 0.42, f.z + f.d / 2)
+  }
+  if (L.id === 'restaurant') {
+    addBox(20, 0, -7, 27, 0.6, 17)
+    addBox(19.35, 0, -7, 20, 0.3, 17)
+    addBox(26.6, 0, -7, 27, CEILING, 17)
+  }
+}
+void PRICES, action, getYaw, view.stats
+if (import.meta.env.DEV) (await import('./dev.js')).install({ game, view, session, hud, windows, audio, tick })

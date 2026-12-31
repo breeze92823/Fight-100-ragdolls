@@ -3,7 +3,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
-import { BLOOM } from './config.js'
+import { BLOOM } from '../config.js'
 
 // Optional bloom, so the neon lane rails, the waterfall, the VIP gate and the
 // particles glow like the reference. The scene renders into a half-float

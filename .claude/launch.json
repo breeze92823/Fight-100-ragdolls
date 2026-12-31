@@ -1,18 +1,8 @@
 {
   "version": "0.0.1",
   "configurations": [
-    {
-      "name": "dev",
-      "runtimeExecutable": "npx",
-      "runtimeArgs": [
-        "vite",
-        "--port",
-        "5173",
-        "--strictPort",
-        "--mode",
-        "development"
-      ],
-      "port": 5173
-    }
+    { "name": "game", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev:offline", "--", "--port", "5410", "--strictPort"], "port": 5410 },
+    { "name": "game-online", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev:online", "--", "--port", "5411", "--strictPort"], "port": 5411 },
+    { "name": "server", "runtimeExecutable": "npm", "runtimeArgs": ["--prefix", "../Fight-100-ragdolls-backend", "start"], "port": 2567 }
   ]
 }

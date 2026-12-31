@@ -3,6 +3,7 @@
 // game fully playable on the default avatar and keyboard controls.
 // Docs: https://docs.bloxity.io/#html5
 import { GAME_SLUG, GAME_TITLE, SETTINGS, DEV_MODE, coerceSetting } from './config.js'
+import { boxityEnv } from './env.js'
 
 export function sdk() {
   if (DEV_MODE) return null
@@ -24,7 +25,28 @@ const proportionListeners = new Set()
 const authListeners = new Set()
 const settingListeners = new Set()
 const respawnListeners = new Set()
+const emoteListeners = new Set()
+const chatListeners = new Set()
+const breakListeners = new Set()
+const lockListeners = new Set()
+let inBreak = false
+
+// The boards of src/platform/reports.ts on the server; defining them shows the trophy button.
+const BOARDS = [
+  { id: 'kos', label: 'Total knockouts', order: 'desc', mode: 'best', format: 'number', reset: 'none' },
+  { id: 'teeth', label: 'Teeth knocked out', order: 'desc', mode: 'best', format: 'number', reset: 'none' },
+  { id: 'fastest', label: 'Fastest full clear', order: 'asc', mode: 'best', format: 'time', reset: 'none' },
+  { id: 'week', label: 'Knockouts this week', order: 'desc', mode: 'sum', format: 'number', reset: 'weekly' },
+]
 const unsubscribers = []
+const quiet = (fn) => {
+  try {
+    return fn()
+  } catch (err) {
+    console.warn('[bloxity]', err?.message ?? err)
+    return undefined
+  }
+}
 
 function emit(listeners, ...args) {
   for (const fn of listeners) {
@@ -56,6 +78,18 @@ export function onSetting(fn) {
   settingListeners.add(fn)
   return () => settingListeners.delete(fn)
 }
+const listener = (set) => (fn) => {
+  set.add(fn)
+  return () => set.delete(fn)
+}
+// fn(emoteId): the player picked an emote in the portal's wheel.
+export const onEmote = listener(emoteListeners)
+// fn(state): the portal took or gave back the pointer.
+export const onPointerLock = listener(lockListeners)
+// fn(message, bubbleText, seconds): a chat message in this room, already filtered and verified.
+export const onChat = listener(chatListeners)
+// fn(on): an ad break starts / ends. The game pauses and falls silent.
+export const onBreak = listener(breakListeners)
 // The portal's own pause-menu "Respawn" button.
 export function onRespawnRequest(fn) {
   respawnListeners.add(fn)
@@ -65,7 +99,7 @@ export function onRespawnRequest(fn) {
 // --- Auth ---------------------------------------------------------------
 // The SDK fires onUserChanged immediately with a null user, then again once the
 // portal handshake answers; a null user only settles auth after a grace period.
-const GUEST_SETTLE_MS = 2500
+const GUEST_SETTLE_MS = 1500
 let settleTimer = null
 
 function settleAuth() {
@@ -106,25 +140,6 @@ export function displayName() {
   return sdk() ? 'Guest' : 'Offline'
 }
 
-// The player's Bloxity profile picture (user, else the guest's derived one) as an absolute
-// http(s) URL, '' when there is none. Relative paths resolve against the CDN (staticUrl).
-export function getPfp() {
-  const raw = authState.user?.pfp || authState.guest?.pfp
-  if (typeof raw !== 'string' || !raw) return ''
-  try {
-    let base = 'https://static.bloxity.io'
-    try {
-      base = sdk()?.environment?.()?.staticUrl || base
-    } catch {
-      // Older SDK builds have no environment().
-    }
-    const url = new URL(raw, base)
-    return /^https?:$/.test(url.protocol) ? url.href : ''
-  } catch {
-    return ''
-  }
-}
-
 // --- Init ---------------------------------------------------------------
 let initialised = false
 
@@ -142,8 +157,14 @@ export function init() {
   }
 
   try {
-    const onLocalhost = /^(localhost|127\.0\.0\.1)$/.test(window.location.hostname)
-    SDK.init(onLocalhost ? { gameSlug: GAME_SLUG, portalUrl: 'https://bloxity.io' } : { gameSlug: GAME_SLUG })
+    SDK.init({ gameSlug: GAME_SLUG })
+    // Capabilities and boards are announced right after init, before anything loads.
+    quiet(() => SDK.game.registerFeature?.('emotes'))
+    quiet(() => SDK.game.registerFeature?.('walks'))
+    quiet(() => SDK.leaderboard?.define?.(BOARDS))
+    quiet(() => SDK.ads?.declareScreens?.({ menu: {}, results: {}, panel: {}, gameplay: {} })) // gameplay banners stay off
+    quiet(() => unsubscribers.push(SDK.ads?.onBreakStart?.(() => ((inBreak = true), emit(breakListeners, true))), SDK.ads?.onBreakEnd?.(() => ((inBreak = false), emit(breakListeners, false)))))
+    quiet(() => unsubscribers.push(SDK.chat?.onMessage?.((m) => emit(chatListeners, m, SDK.chat.bubbleText?.(m) ?? m.text, SDK.chat.bubbleSeconds ?? 4))))
     SDK.game.loadingStep(`Loading ${GAME_TITLE}`)
 
     for (const key of Object.keys(SETTINGS)) {
@@ -178,12 +199,15 @@ export function init() {
     }
 
     unsubscribers.push(
-      SDK.player.onEvent((event) => {
+      SDK.player.onEvent((event, data) => {
         if (event === 'respawn_request') emit(respawnListeners)
+        else if (event === 'play_emote' && data) emit(emoteListeners, String(data), true)
+        else if (event === 'stop_emote') emit(emoteListeners, '', false)
+        else if (event === 'pointer_lock' || event === 'pointerlock_change') emit(lockListeners, data)
       }),
     )
 
-    SDK.game.loadingStep('Building the island')
+    SDK.game.loadingStep('Setting the tables')
   } catch (err) {
     console.warn('[bloxity] init failed; running without the SDK', err)
     authState.ready = true
@@ -199,26 +223,33 @@ export function loadingStep(text) {
   }
 }
 
-let announcedFirstFrame = false
+let loaded = false
 
-// Call once the scene has rendered: tells the portal loading is done.
+// Call once the first scene has rendered: lifts the portal's loading screen, exactly once.
 export function notifyFirstFrame() {
-  if (announcedFirstFrame) return
-  announcedFirstFrame = true
+  if (loaded) return
+  loaded = true
   const SDK = sdk()
   if (!SDK) return
   try {
     SDK.game.loadingEnd()
-    SDK.game.gameplayStart()
+    if (playing) SDK.game.gameplayStart()
   } catch {
     // Non-fatal.
   }
 }
 
+let playing = false
+export function gameplay(on) {
+  if (playing === on) return
+  playing = on
+  if (loaded) quiet(() => (on ? sdk()?.game.gameplayStart() : sdk()?.game.gameplayEnd()))
+}
+
 export function teardown() {
   for (const off of unsubscribers.splice(0)) {
     try {
-      off()
+      off?.()
     } catch {
       // Tearing down anyway.
     }
@@ -248,27 +279,6 @@ export function getProportions() {
     return latestProportions ? { ...current, ...latestProportions } : current ?? null
   } catch {
     return latestProportions
-  }
-}
-
-// Skin texture URL with the worn face, shirt and pants already drawn on.
-export function getSkinTextureUrl() {
-  try {
-    const url = sdk()?.avatar?.getSkinTextureUrl?.()
-    return typeof url === 'string' && url ? url : null
-  } catch {
-    return null
-  }
-}
-
-export const canCustomize = () => typeof sdk()?.avatar?.toggleCustomizer === 'function'
-
-// Opens / closes the portal's avatar editor; edits come back through onAvatarChanged.
-export function toggleCustomizer() {
-  try {
-    sdk()?.avatar.toggleCustomizer()
-  } catch {
-    // Ignore.
   }
 }
 
@@ -305,14 +315,8 @@ export function launchRoomId() {
 // can't be found. A bare id needs the matchmaker's cross-pod directory (a plain joinById through
 // any relay would usually land on another pod); a relay~room id is joined through its relay.
 export async function locateRoom(id) {
-  const playUrl = (() => {
-    try {
-      return sdk()?.environment?.()?.playUrl
-    } catch {
-      return '' // Older SDK builds have no environment().
-    }
-  })()
-  if (!playUrl || !id) return null
+  const { playUrl } = boxityEnv()
+  if (!id) return null
   const base = playUrl.replace(/\/$/, '')
   const [relay, roomId] = id.includes('~') ? id.split('~', 2) : ['', id]
   if (relay) return { endpoint: `${base.replace(/^http/i, 'ws')}/v1/ws/${encodeURIComponent(relay)}`, roomId, relayRoomId: relay }
@@ -381,3 +385,88 @@ export function requestFullscreen(on) {
     // Ignore.
   }
 }
+
+// --- Who I am, for the game server --------------------------------------------------------------
+export function getToken() {
+  return quiet(() => sdk()?.auth.getToken()) || ''
+}
+// The look other players draw: the platform's outfit key plus the plain ids as the fallback.
+export function myLook() {
+  return quiet(() => {
+    const SDK = sdk()
+    if (!SDK) return null
+    return { key: SDK.avatar.getOutfitKey?.() ?? '', equipped: authState.user ? getEquippedAvatar() : null, proportions: authState.user ? getProportions() : null }
+  }) ?? null
+}
+export const avatarPlatform = {
+  get character() {
+    return quiet(() => sdk()?.character)
+  },
+  characterFor: async (equipped) => sdk()?.avatar.getCharacterFor?.(equipped) ?? null,
+  get apiUrl() {
+    return boxityEnv().apiUrl
+  },
+}
+export async function friendIds() {
+  try {
+    return ((await sdk()?.social.getFriends()) ?? []).map((f) => String(f._id)).slice(0, 100)
+  } catch {
+    return []
+  }
+}
+// "Someone joined" toasts, drawn by the portal.
+export const playerJoined = (name) => quiet(() => sdk()?.game.playerJoined?.(name))
+
+// A game that makes its own private rooms is only needed off the matchmaker; hosted games get this
+// from Bloxity. See "Play with friends" in the docs.
+export const wantsPrivateRoom = () => false
+
+// --- Screens, death and videos ---------------------------------------------------------------------
+let screenNow = ''
+// skip: banner positions the game needs for itself on this screen.
+export function screen(type, skip) {
+  if (screenNow === type) return
+  screenNow = type
+  quiet(() => (skip ? sdk()?.ads?.screen?.(type, { skip }) : sdk()?.ads?.screen?.(type)))
+}
+export const isBreak = () => inBreak
+
+// { onCountdown(fn), respawn() } or null outside Bloxity.
+export function deathShow() {
+  return quiet(() => sdk()?.deathScreen?.show?.()) ?? null
+}
+export const deathHide = () => quiet(() => sdk()?.deathScreen?.hide?.())
+
+let revivesUsed = 0
+export const newRun = () => (revivesUsed = 0)
+// What Bloxity's admins allow right now: revives, video items, popup. Never hard-code any of it.
+export const videoConfig = async () => {
+  try {
+    return (await sdk()?.videoRewards?.getConfig?.()) ?? null
+  } catch {
+    return null
+  }
+}
+export const adsReady = () => quiet(() => sdk()?.ads?.isAvailable?.()) === true
+export async function canRevive() {
+  if (!adsReady()) return false
+  const c = await videoConfig()
+  return c?.revive?.enabled !== false && revivesUsed < (c?.revive?.perRun ?? 1)
+}
+// Plays the revive video. Resolves to the reward token, or null when no video counted.
+export async function watchRevive() {
+  const r = await Promise.resolve(quiet(() => sdk()?.videoRewards?.watchRevive?.())).catch(() => null)
+  if (r?.status !== 'completed' || !r.rewardToken) return null
+  revivesUsed++
+  return r.rewardToken
+}
+export async function watchItem(id) {
+  const r = await Promise.resolve(quiet(() => sdk()?.videoRewards?.watchItem?.(id))).catch(() => null)
+  return r ?? { status: 'error' }
+}
+// Bloxity decides how often the offer popup may show; true counts as one shown.
+export async function takePopupTurn() {
+  const r = await Promise.resolve(quiet(() => sdk()?.videoRewards?.takePopupTurn?.())).catch(() => false)
+  return r === true
+}
+export const popupDismissed = () => quiet(() => sdk()?.videoRewards?.popupDismissed?.())

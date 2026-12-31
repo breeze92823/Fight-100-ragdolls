@@ -1,13 +1,18 @@
 {
-  "name": "bowling-roll",
+  "name": "fight-100-ragdolls",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:offline": "vite --mode offline",
+    "dev:online": "vite --mode online",
     "build": "vite build",
     "build:dev": "vite build --mode development",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node --test \"test/*.test.js\"",
+    "sync:shared": "node scripts/sync-shared.mjs",
+    "sim:run": "node scripts/sim-run.mjs"
   },
   "dependencies": {
     "@colyseus/sdk": "^0.18.6",

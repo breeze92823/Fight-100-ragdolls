@@ -12,7 +12,9 @@ import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import {
   Color,
+  DoubleSide,
   FrontSide,
+  Matrix4,
   MeshStandardMaterial,
   NearestFilter,
   NearestMipmapLinearFilter,
@@ -23,6 +25,7 @@ import { MATERIAL_PBR, PLAYER_DIMS, PROPORTIONS, RIG, RIG_HEIGHT, clamp } from '
 import { AVATAR_SLOTS, assetUrl, composedSkinUrl, describeItem, isEquipped, itemUrls, partUrl, skinUrl } from './cdn.js'
 
 const HAT_LIFT = 0.8
+const MIRROR = new Matrix4().makeScale(-1, 1, 1)
 
 const gltfLoader = new GLTFLoader()
 const objLoader = new OBJLoader()
@@ -192,6 +195,25 @@ async function applyItem(root, slot, id) {
       texture ? { map: texture, ...MATERIAL_PBR.PLAYER } : { color: '#cccccc', ...MATERIAL_PBR.PLAYER },
     )
   })
+  if (slot.model) {
+    // Authored in model space: undo the bone's rest transform (captured before any pose).
+    const place = (node, mirror) => {
+      const bone = root.nodes[node]
+      const rest = root.rest?.[node]
+      if (!bone || !rest) return
+      const o = mirror ? object.clone() : object
+      o.matrixAutoUpdate = false
+      o.matrix.copy(rest).invert()
+      if (mirror) {
+        o.matrix.multiply(MIRROR)
+        o.traverse((m) => m.isMesh && ((m.material = m.material.clone()), (m.material.side = DoubleSide)))
+      }
+      bone.add(o)
+    }
+    place(slot.attach, false)
+    if (slot.mirror) place(slot.mirror, true)
+    return
+  }
   // Hats are authored for the portal rig, whose renderer parents them to the
   // head bone lifted 0.8 up; at the bone origin they sink into the head.
   if (slot.at) object.position.set(...slot.at)

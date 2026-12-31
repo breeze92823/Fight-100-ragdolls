@@ -1,37 +1,30 @@
-# Bowling Roll
+# Fight 100 Ragdolls: CLIENT
 
-## Repos
-- Frontend (this repo): `C:\ThreeJS\Bowling-roll\Bowling-roll`
-- Backend: `C:\ThreeJS\Bowling-roll\Bowling-roll-backend` (Colyseus + MongoDB game server, see its CLAUDE.md). "Backend" always means this folder; "frontend" means this repo. **The frontend no longer talks to it**: `net.js` was removed with the old game, so saving and multiplayer have to be rebuilt.
-- Reference game for Bloxity patterns: `C:\ThreeJS\Clean-leaves-for-loot\Clean-leaves-for-loot` (the avatar/ and bloxity.js code here was ported from it).
-- Gameplay reference for the new game: `C:\ThreeJS\Stone-Skipping` (Bowling Roll is the same game with a bowling ball and pins). The world spec is `BOWLING_WORLD.md`, the screenshots are indexed in `Reference-Screenshots/README.md`, and `BUILD_PROMPT.md` is the build plan.
+First-person browser brawler: clear a restaurant of 100 ragdolls with fists and anything you can pick up. Vanilla Three.js + Rapier + Vite, no React.
+The server is `../Fight-100-ragdolls-backend` (Colyseus + MongoDB, its own git repo). Plan: `../BUILD_PROMPT.md`; spec: `../GAME_SPEC.md`; state of the work: `../PROGRESS.md`; object checks: `OBJECTS.md`.
 
-## Current state: empty base
-This repo was a boat-racing game. All of it has been removed because Bowling Roll is a new theme. What is left is the base to build on: **the player, the ground, material/texture helpers, physics and the sky**, drawn by a small `main.js`. There is no HUD, no windows, no audio, no networking, no saves and no game rules yet. The old code is not in the tree; it is in git `HEAD` (`git show HEAD:src/<file>`) apart from uncommitted edits made before the cleanup, so check there before rewriting something generic (windows shell, HUD, net, audio, eggs, pets).
+## Commands
+- `npm run dev:offline` (no SDK, rules run in the browser) · `npm run dev:online` (talks to `ws://localhost:2567`) · `npm run build` · `npm test`.
+- `npm run sync:shared`: **after every edit in `src/shared/`**. Copies the rules to the server repo and updates `HASH`; tests fail otherwise.
+- `npm run sim:run -- average 1`: the automatic player clears the stage at speed and prints times (balance target: 60 to 75 minutes for a person).
+- In dev, `window.__g` (`src/dev.js`): `tp(x,z,angle)`, `left(n)`, `give(id)`, `spawn(role,dist)`, `hit(id,part)`, `god()`, `cash(n)`, `run(seconds)`, `stats()`. `?gym` opens a plain practice room.
 
-Three.js (vanilla, no React) + Vite + Rapier (`@dimforge/rapier3d-compat`, wasm inlined; `main.js` awaits its init at top level, hence `build.target: 'es2022'`). Everything is procedural (canvas textures); the only imported model is the Bloxity base rig `public/avatars/player.glb`. Font: Fredoka (loaded in `index.html`).
+## How it fits together
+- `src/shared/`: every rule, identical on the server; no DOM, no Three.js, no Rapier. `balance.js` (numbers), `objects.js` (object registry), `layout.js` (rooms, walls, furniture, places, stations), `nav.js`, `combat.js` (`resolveHit`, used by both sides), `stage.js` (the simulation), `ai.js`, `bosses.js`, `economy.js` (profile, shop, goals, dailies), `speech.js`.
+- `game/session.js` sends the same messages to the server (`net.js`) or to a local `Stage`. `game/game.js` turns events (`e_*`) into the world, sound and HUD. `fight/combat.js` = input to moves to hits; a hit is shown at once with `resolveHit`, the stage's answer corrects it (`doll.mineN`).
+- `fight/things.js` objects (one BatchedMesh, Rapier bodies asleep until touched, thrown things followed per tick), `fight/hands.js` first-person arms and held object (own scene and camera), `fight/fx.js` pooled effects.
+- `dolls/`: `crowd.js` draws all ragdolls instanced (6 body draw calls + hats), `doll.js` one ragdoll (interpolation, animation, springs, face, damage), `ragdoll.js` physics body, `faces.js` face atlas and shader, `poses.js`, `outfits.js`. At most 16 vertex attributes: heads skip skin and cloth.
+- `world/`: `kit.js` (vertex-coloured shapes, one shared material: `surf.x` gloss, `surf.y` glow), `models.js` (every object, origin = bottom centre = grip), `restaurant.js` (rooms as merged meshes; shells never cast shadows).
+- `audio/synth.js` renders all sounds and music in a worker; `audio.js` plays them (voice limit, limiter, band layers).
+- `ui/`: `hud.js`, `windows.js`, `style.css`. `bloxity.js` is the only file that touches the SDK and never throws; `env.js` is the only source of Bloxity URLs.
 
-- `npm run dev` / `npm run build`. `VITE_DEV_MODE=true` (see `.env.example`) skips the Bloxity SDK/CDN. Deploy: `.github/workflows/deploy.yml` uploads `dist/` to Bloxity Hosting (main = prod, dev = dev channel).
-- All tunables are in `src/config.js` (the rest of `src/` holds no theme values). It now has: identity (`GAME_SLUG`, `GAME_TITLE`, `DEV_MODE`), the ground (`BEACH`, `WATER`, `SPAWN`, `SPAWN_FACING`), `MODES`, `PHYSICS`, `PLAYER_DIMS`, the look (`RENDER`, `FOG`, `TIME_OF_DAY`, `LIGHT`, `CHARACTER_COLORS`, `MATERIAL_PBR`, `GRAPHICS_PRESETS`, `BLOOM`, `NEON`, `graphicsPreset`), `TOUCH`, `CAMERA`, `SETTINGS`, and the rig (`RIG*`, `PROPORTIONS`, `ANIM`).
-- All Bloxity SDK calls go through `src/bloxity.js` and must never throw (SDK may be blocked). It handles init/loading steps, auth (user/guest), settings (`graphics_quality`, `camera_sensitivity`, `show_fps`, `fullscreen`), avatar + proportion change events, the portal `respawn_request` event, the avatar customizer, and the matchmaker helpers the future net layer needs (`resolveServerEndpoint`, `locateRoom`, `updateRoom`).
-
-## Files (`src/`)
-- `main.js`: boot order = Bloxity SDK -> renderer -> Rapier -> sea + clouds, lighting, ground slab + colliders, player body -> avatar (async, swaps in when ready) -> loop (physics, interpolate player, avatar animator, camera, sea ripples, lighting, bloom render). `__game` (dev only) exposes `player`, `scene`, `renderer`, `camera`, `postfx`, `bodies`, `toggleMode`, `teleport(x, y, z, facing)` (facing `Math.PI` = north, -Z).
-- **Player**: `player.js` kinematic capsule + Rapier `KinematicCharacterController` (autostep, slopes, snap-to-ground, pushes dynamic bodies), own gravity/jump (coyote time + buffer). Feet position is `player.position`; `player.renderPosition` is interpolated for drawing. Falling below `PHYSICS.killY` respawns. `camera.js` third-person chase cam (boom, wheel zoom, wall clearance via `segmentClear`, speed FOV) and first person at the inner zoom end; `modes.js` `character` (avatar visible) / `player` (first person, avatar hidden), V toggles. `input.js` keyboard / mouse / pointer lock into `inputState`; `touch.js` + `touch.css` touch controls.
-- `avatar/`: `character.js` (player.glb or procedural fallback), `loader.js` (Bloxity cosmetics + proportions from the CDN, `cdn.js`), `rig.js` + `animator.js` (procedural idle/run/airborne/landing; tunables in `ANIM`).
-- **Physics**: `physics.js` Rapier world, fixed 60 Hz step with an accumulator; dynamic meshes bound via `bindMesh`/`addDynamic` are interpolated between ticks. Static geometry uses `addFixed` / `addFixedBoxFor`. `segmentClear` is the camera's ray against static colliders only.
-- **Ground**: `world.js` `buildGround(scene)` (the pale cracked-sand slab with rounded edge and a shallow-water band, through `buildSlab`), `landColliders()` (the slab's convex hull + an invisible fence on every edge), `createWorld(scene)` (the sea + clouds; `.update(dt, elapsed)` scrolls the ripples, `.setSeaColor`). The slab outline is `BEACH` in config; the new lego-style lobby will replace it.
-- **Sky and light**: `lighting.js` sky shader, stars, PMREM environment, shadowed sun following the player, fog, day/night blend (N). `addLamp` and `setMoods(sky)` are unused hooks. `postfx.js` bloom (EffectComposer: HDR half-float render -> UnrealBloomPass -> OutputPass), on for the High/Ultra presets only (`BLOOM`; threshold 2.0 so sunlit surfaces never bloom).
-- **Materials and textures**: `textures.js` canvas painters (cracked sand, water ripples, grass/tiles/crates/planks, outlined text, soft dots, sparkles, ...) and `toTexture` / `mulberry32`. `propkit.js` shared prop helpers: `std`, `glow`, `neon(color, k)` (unlit, HDR-bright with bloom; switched by `setNeonBloom`), `put`, `solidBox` / `solidPole` colliders, `label` (outlined text sprite, repainted once Fredoka loads). `bake.js` merges a Group's static meshes to one mesh per material (draw-call saver; unused so far).
-- Controls: WASD/arrows, Shift sprint, Space jump, mouse look (click grabs the cursor = pointer lock, Esc releases it, then Esc opens the portal menu), wheel zoom, V mode, N day/night, R respawn. Never bind P (CrazyGames: Boxity's pause menu).
-- Graphics: `graphicsPreset(name)` in config resolves the preset; on coarse pointers the default is Medium and every preset is capped by `MOBILE_GRAPHICS_CAP` (DPR 1.5, 1024 shadow map, no bloom), because the Bloxity SDK sends `High` itself.
-- Boxity layout (required to publish, docs.bloxity.io Platform UI rules): Boxity draws the menu / pause menu, chat, emotes, avatar editor, invite, leaderboard and sign-in itself in a toolbar in the top-left corner with the chat feed under it, so the game never draws those buttons and keeps any HUD out of those rectangles (`bloxity.onReservedAreas`).
-
-## Mobile & responsive (required for every change)
-The game must play on phones and tablets (portrait and landscape) as well as desktop. Treat a feature as unfinished until it works on touch and on a small screen.
-- **Input**: every action needs a touch path, not just a key. Use Pointer Events (`pointerdown/move/up`, check `e.pointerType`), never mouse-only events. Layout (implemented in `src/touch.js`): left-thumb virtual joystick -> `inputState.move`, right-side drag -> `inputState.look`, on-screen buttons for jump/sprint/mode/etc., pinch -> `inputState.zoom`. Everything still feeds `inputState` in `src/input.js` so game code stays input-agnostic. Pointer lock does not exist on touch; never rely on it.
-- **Detection**: decide touch UI with `matchMedia('(pointer: coarse)')` / `navigator.maxTouchPoints`, not the user agent. Show touch controls only on coarse pointers; a device can have both.
-- **Layout/UI**: HUD and menus use relative units (`%`, `vw/vh`, `dvh`, `clamp()`) and flexbox/grid, no fixed pixel layouts. Tap targets >= 44px. Respect notches with `env(safe-area-inset-*)` (viewport already has `viewport-fit=cover`). Text readable at 360px width. No hover-only interactions. Add `touch-action: none` on the canvas and game controls so the browser does not scroll/zoom.
-- **Resize/orientation**: anything sized to the screen (camera aspect, renderer, HUD) must react to `resize` (covers orientation changes). Use `visualViewport` where the on-screen keyboard or browser bars matter.
-- **Performance**: mobile GPUs are weak. Respect the `graphics_quality` presets in `src/config.js` (cap DPR, shadow map size, draw distance); default to a lower preset on coarse-pointer devices. Avoid per-frame allocations; keep draw calls and texture sizes low.
-- **Testing**: check every UI/input change at a phone viewport (e.g. 375x812 and landscape 812x375) with touch emulation, plus desktop, before calling it done.
+## Rules
+- Nothing is ever sold for Gems, Robux or real money. Cash only.
+- Never build what Bloxity draws (menu, chat box, emote wheel, friends, avatar editor, leaderboard, sign-in). Never bind P, Enter or Ctrl. The HUD reads `onReservedAreas`.
+- Keep the middle of the screen clear during play; pop-ups go beside the crosshair.
+- Cartoon damage only: goo, stars, teeth, doll parts. Original faces, signs and icons.
+- A new object = one line in `objects.js` + a model in `models.js` + a place in `layout.js`.
+- Budgets: phone < 120 draw calls and < 150k triangles, laptop < 250 and < 500k; no allocations per frame during fights; pools for everything short-lived. When a device is slow, lower pixels, particles and shadows, never hit feedback.
+- Every UI change: 360x640, 375x812, 812x375, 768x1024, 1366x768, 1920x1080; touch targets at least 44 px.
+- A change of a message or rule that old clients cannot handle: raise `RULES_VERSION`.
+- Pushing to `main` or `dev` deploys. Ask first. Record external assets in `CREDITS.md`.
