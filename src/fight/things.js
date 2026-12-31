@@ -289,6 +289,7 @@ export class Things {
   // Another player told where it came to rest.
   settle(t, [, , , x, y, z, r]) {
     if (t.st === 'held') return
+    if (t.shown === false) this.show(t, true)
     const far = Math.hypot(t.p.x - x, t.p.z - z)
     t.st = 'loose'
     if (t.fly || far < 0.35) {
@@ -414,6 +415,8 @@ export class Things {
     const F = t.holder.frame
     if (!F || t.holder.show === false) return this.show(t, false)
     this.show(t, true)
+    // Ragdolls grip heavy things with both hands (dolls/motion.js).
+    if (t.holder.holds) return this.write(t, t.holder.itemP, t.holder.itemQ)
     const over = !t.holder.boss && (t.d.cls === 'huge' || (t.d.cls === 'heavy' && t.d.grip !== 'pole'))
     if (over && !t.holder.atk && F.p[J.foreR]) {
       v2.copy(F.p[J.head]).y += 0.62 * t.holder.scale + t.h

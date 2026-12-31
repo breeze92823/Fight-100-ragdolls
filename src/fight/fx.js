@@ -355,9 +355,18 @@ export class Fx {
   // --- Puddles, fires, smoke left on the floor ------------------------------------------------------------------------------
   zone(z) {
     const y = this.floorY(z.x, z.z)
-    this.zones.set(z.id, { ...z, left: z.t, y })
-    const col = { water: '#7fd0f0', slip: '#e0a94a', foam: '#ffffff' }[z.k]
-    if (col) for (let i = 0; i < 5; i++) this.splat(z.x + rnd(z.r * 0.35), z.z + rnd(z.r * 0.35), z.r * (0.5 + Math.random() * 0.3), col, z.t)
+    const o = { ...z, left: z.t, y, marks: [] }
+    this.zones.set(z.id, o)
+    const col = z.oil ? '#c98a1e' : { water: '#7fd0f0', slip: '#e0a94a', foam: '#ffffff', ice: '#dff6ff' }[z.k]
+    if (col) for (let i = 0; i < 5; i++) o.marks.push(this.sn), this.splat(z.x + rnd(z.r * 0.35), z.z + rnd(z.r * 0.35), z.r * (0.5 + Math.random() * 0.3), col, z.t)
+  }
+  // Put out, frozen or burnt up before its time
+  dropZone(id, k) {
+    const z = this.zones.get(id)
+    if (!z) return
+    this.zones.delete(id)
+    for (const i of z.marks) if (this.S[i].x !== undefined && Math.hypot(this.S[i].x - z.x, this.S[i].z - z.z) < z.r) this.S[i].t = Math.min(this.S[i].t, 0.6)
+    if (k === 'steam') this.cloud(z.x, 0.5, z.z, z.r, '#ffffff', 22, 1.8)
   }
   zoneAt(x, z, kinds) {
     for (const k of this.zones.values()) if (kinds.includes(k.k) && Math.hypot(k.x - x, k.z - z) < k.r) return k
@@ -471,6 +480,7 @@ export class Fx {
       z.left -= dt
       if (z.left <= 0) this.zones.delete(id)
       else if (z.k === 'fire' && Math.hypot(z.x - near.x, z.z - near.z) < 20) (z.acc = (z.acc ?? 0) + dt * 26 * z.r) > 1 && (this.fire(z.x, z.y, z.z, z.r, Math.min(4, z.acc) | 0), (z.acc = 0))
+      else if (z.k === 'gas' && Math.hypot(z.x - near.x, z.z - near.z) < 18 && (z.acc = (z.acc ?? 0) + dt) > 0.12) (z.acc = 0), this.cloud(z.x + rnd(z.r * 0.6), 0.3, z.z + rnd(z.r * 0.6), z.r * 0.5, '#9be04a', 1, 1.8)
       else if (z.k === 'smoke' && (z.acc = (z.acc ?? 0) + dt) > 0.16) (z.acc = 0), this.cloud(z.x, 0.4, z.z, z.r, '#f7f3ea', 2, 1.8)
     }
     this.beamMat.uniforms.time.value += dt

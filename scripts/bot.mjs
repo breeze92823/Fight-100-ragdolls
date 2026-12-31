@@ -57,6 +57,15 @@ export class Bot {
         this.threat = null
       } else if (th.on) return this.pose(p, e.x, e.z, 0, dt)
     }
+    // Carrying somebody to a machine
+    if (p.holdE && this.goTo) {
+      const M = this.goTo
+      const x = M.m.x + Math.sin(M.m.a) * 1.2
+      const z = M.m.z + Math.cos(M.m.a) * 1.2
+      if (S.t > this.goT) return this.send('throw', { vx: Math.sin(p.a) * 8, vy: 3, vz: Math.cos(p.a) * 8 }), (this.goTo = null), void (this.wait = 0.5)
+      if (Math.hypot(x - p.x, z - p.z) < 1.3) return this.send('operate', { id: M.id, do: 'use' }), (this.goTo = null), (this.log.traps = (this.log.traps ?? 0) + 1), void (this.wait = 0.6)
+      return this.pose(p, x, z, PLAYER.walk * PLAYER.hugeMul, dt)
+    }
     // Hungry?
     if (p.hp < 85) {
       let f = null
@@ -130,6 +139,15 @@ export class Bot {
     }
     const reach = o ? CLASS[o.cls].reach : 1.95
     if (d > reach - 0.35) return this.pose(p, e.x, e.z, d > 5 ? PLAYER.sprint : PLAYER.walk, dt)
+    // Sometimes a fallen one goes into a machine close by.
+    if (!p.holdE && !e.boss && e.sp !== 'big' && (e.st === 'dazed' || e.st === 'down') && S.t > (this.trapT ?? 0)) {
+      this.trapT = S.t + 5
+      const M = [...S.traps.mach.values()].find((m) => m.m.in && m.m.k !== 'panic' && m.cd <= S.t && !m.e && Math.hypot(m.m.x - p.x, m.m.z - p.z) < 9)
+      if (M && this.r() < 0.5) {
+        this.send('grabE', { e: e.id })
+        if (p.holdE) return (this.goTo = M), (this.goT = S.t + 7), void (this.wait = 0.3)
+      }
+    }
     // Most players step back or turn to the next one while somebody lies on the floor.
     if ((e.st === 'down' || e.st === 'getup') && this.r() < 0.08) return void ((this.next = 0), (this.swingT = S.t + 0.6))
     this.pose(p, e.x, e.z, 0, dt)
@@ -174,7 +192,17 @@ export class Bot {
       const nav = this.S.nav
       if (nav.ray(p.x, p.z, x, z) < 0.98) {
         if (nav.at(x, z) !== this.goalC || !this.field) (this.goalC = nav.at(x, z)), (this.field = nav.flow(nav.nearest(x, z), this.field))
-        nav.dir(this.field, p.x, p.z, this.out)
+        if (nav.dir(this.field, p.x, p.z, this.out) >= 65535) {
+          // A shut door: open the nearest one. The field is worked out again afterwards.
+          this.goalC = -1
+          const D = this.S.traps.doors.filter((q) => q.s === 1 || q.s === 2).sort((a, b) => Math.hypot(a.d.x - p.x, a.d.z - p.z) - Math.hypot(b.d.x - p.x, b.d.z - p.z))[0]
+          if (D) {
+            const l = Math.hypot(D.d.x - p.x, D.d.z - p.z)
+            if (l < 2.2) return this.send('operate', { id: D.d.id, do: 'use' }), void (this.wait = 0.5)
+            this.out.x = (D.d.x - p.x) / l
+            this.out.z = (D.d.z - p.z) / l
+          }
+        }
         dx = this.out.x
         dz = this.out.z
       }

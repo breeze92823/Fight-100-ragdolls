@@ -457,6 +457,41 @@ const B = {
     k.cone(0.1, 0.17, '#ffe04a', { y: 0.36, z: 0.165, s: [1, 1, 0.12], seg: 3 })
     k.ball(0.022, DARK, { y: 0.34, z: 0.178, s: [1, 1.6, 0.5] })
   },
+  bigdoor(k) {
+    k.box(1.08, 2.06, 0.06, '#b5472f', { y: 1.05, ...S })
+    k.box(0.5, 0.7, 0.066, DARK, { y: 1.5 })
+    for (let i = 0; i < 4; i++) k.box(0.05, 0.3 + (i % 2) * 0.2, 0.07, LWOOD, { x: -0.3 + i * 0.2, y: 0.5 + (i % 3) * 0.12, rz: (i - 1.5) * 0.4 })
+    k.box(1.0, 0.24, 0.07, STEEL, { y: 0.17, ...M })
+  },
+  burner(k) {
+    k.cyl(0.21, 0.21, 0.03, DARK, { y: 0.02, seg: 18 })
+    k.cyl(0.17, 0.17, 0.012, '#ff6a1f', { y: 0.042, seg: 18, glow: 1 })
+    k.ring(0.21, 0.02, '#3a414e', { y: 0.04, rx: H, seg: 18 })
+  },
+  hotpipe(k) {
+    k.cyl(0.036, 0.036, 0.9, '#9aa5b2', { y: 0.46, seg: 10, ...M })
+    k.cyl(0.05, 0.05, 0.08, DSTEEL, { y: 0.1, seg: 10, ...M })
+    k.cyl(0.04, 0.04, 0.3, '#ff7a2e', { y: 0.76, seg: 10, glow: 0.9 })
+  },
+  fridgedoor(k) {
+    k.box(0.78, 1.28, 0.08, '#e9f0f7', { y: 0.65, r: 0.03, ...S })
+    k.box(0.05, 0.6, 0.05, RED, { x: 0.32, y: 0.68, z: 0.06, r: 0.015 })
+    k.box(0.16, 0.12, 0.01, '#ffd23d', { x: -0.18, y: 0.95, z: 0.045 }), k.box(0.12, 0.14, 0.01, '#8fd6ff', { x: -0.02, y: 0.8, z: 0.045, rz: 0.2 })
+  },
+  record(k) {
+    k.cyl(0.17, 0.17, 0.012, '#15171d', { y: 0.01, seg: 24, gloss: 1 })
+    k.cyl(0.055, 0.055, 0.016, '#ff4f8b', { y: 0.01, seg: 16 })
+  },
+  cable(k) {
+    k.cyl(0.04, 0.045, 0.3, RED, { y: 0.16, seg: 10, ...S })
+    let a = [0, 0.3, 0]
+    for (let i = 1; i < 7; i++) {
+      const b = [Math.sin(i * 1.4) * 0.05, 0.3 + i * 0.12, Math.cos(i * 1.4) * 0.04]
+      k.rod(a, b, 0.018, DARK)
+      a = b
+    }
+    for (let i = 0; i < 4; i++) k.rod(a, [a[0] + Math.sin(i * 1.57) * 0.06, a[1] + 0.09, a[2] + Math.cos(i * 1.57) * 0.06], 0.007, '#ffd27a', { glow: 1 })
+  },
   ovendoor(k) {
     k.box(0.72, 0.48, 0.05, '#aebccd', { y: 0.25, r: 0.015, ...M })
     k.box(0.5, 0.26, 0.055, '#26180f', { y: 0.22, r: 0.01, gloss: 0.9 })
@@ -884,7 +919,7 @@ export const FOOD_MODELS = {
 // How an object lies when nobody holds it: 'lay' flat on its back, 'lean' against something, 'side'
 // standing on its long edge.
 export const POSE = {}
-for (const id of ['fork', 'knife', 'cakeknife', 'drumstick', 'pan', 'rollingpin', 'ladle', 'spatula', 'whisk', 'cuttingboard', 'mallet', 'cleaver', 'chefknife', 'fryerbasket', 'fish', 'sausages', 'pinatastick', 'partyhorn', 'toiletseat', 'toiletbrush', 'curtainpole', 'fanblade', 'chairleg', 'tableleg', 'guitarneck', 'pianokey', 'plank', 'arm', 'leg', 'brokenbottle', 'nunchucks', 'ham', 'book']) POSE[id] = 'lay'
+for (const id of ['fork', 'knife', 'cakeknife', 'drumstick', 'pan', 'rollingpin', 'ladle', 'spatula', 'whisk', 'cuttingboard', 'mallet', 'cleaver', 'chefknife', 'fryerbasket', 'fish', 'sausages', 'pinatastick', 'partyhorn', 'toiletseat', 'toiletbrush', 'curtainpole', 'fanblade', 'chairleg', 'tableleg', 'guitarneck', 'pianokey', 'plank', 'arm', 'leg', 'brokenbottle', 'nunchucks', 'ham', 'book', 'hotpipe', 'cable']) POSE[id] = 'lay'
 for (const id of ['broom', 'mop', 'ladder', 'golfclub', 'guitar', 'bass']) POSE[id] = 'lean'
 
 const geos = new Map()

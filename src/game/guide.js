@@ -37,7 +37,9 @@ export class Guide {
     scene.add(this.mesh)
   }
   // to: { x, z, r } or null; from: the player
-  update(dt, from, to) {
+  // path: points [x, z, angle] half a metre apart, for places with walls; else straight on
+  update(dt, from, to, path) {
+    if (path?.length) return this.along(dt, path)
     this.t = REDUCED_MOTION ? 0.5 : (this.t + dt * 0.9) % 1
     let n = 0
     if (to) {
@@ -58,6 +60,25 @@ export class Guide {
         if (k <= 0.02) continue
         this.mesh.setMatrixAt(n++, M.compose(P.set(x, 0.09, z), Q, S.setScalar(k)))
       }
+    }
+    this.mesh.count = n
+    this.mesh.visible = n > 0
+    if (n) this.mesh.instanceMatrix.needsUpdate = true
+  }
+  along(dt, path) {
+    this.t = REDUCED_MOTION ? 0.5 : (this.t + dt * 0.9) % 1
+    let n = 0
+    for (let i = 0; i < N; i++) {
+      const at = 2 + (i + this.t) * (GAP / 0.5)
+      const a = path[Math.floor(at)]
+      const b = path[Math.floor(at) + 1]
+      if (!a || !b) break
+      const f = at % 1
+      const u = (i + this.t) / N
+      const k = Math.min(1, u * 5, (1 - u) * 5)
+      if (k <= 0.02) continue
+      Q.setFromAxisAngle(UP, a[2])
+      this.mesh.setMatrixAt(n++, M.compose(P.set(a[0] + (b[0] - a[0]) * f, 0.09, a[1] + (b[1] - a[1]) * f), Q, S.setScalar(k)))
     }
     this.mesh.count = n
     this.mesh.visible = n > 0

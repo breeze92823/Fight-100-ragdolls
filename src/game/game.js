@@ -27,11 +27,12 @@ import { placePlayer, player, shovePlayer } from '../player.js'
 import { Avatar, hatOf } from './avatar.js'
 import { Figures } from './figures.js'
 import { ringAt } from '../shared/hubLayout.js'
+import { TrapView } from './traps.js'
 
 const v = new Vector3()
 const v2 = new Vector3()
 const q = new Quaternion()
-const STATUS_SOUND = { blind: 'splat', burn: 'fire', frozen: 'freeze', shock: 'zap', dizzy: 'boing' }
+const STATUS_SOUND = { blind: 'splat', burn: 'fire', frozen: 'freeze', shock: 'zap', dizzy: 'boing', scald: 'sizzleup' }
 const BAND = { drum: 'drums', bass: 'bass', guitar: 'guitar', keys: 'keys', sing: 'voice' }
 
 // Goo is slime, never blood: a red from an event becomes bubblegum pink.
@@ -72,6 +73,7 @@ export class Game {
       lost: (t) => this.things.remove(t.id),
     })
     this.figures = new Figures(this.scene, this.crowd.blobs)
+    this.traps = new TrapView(this)
     this.peace = false // in the hub: nobody fights
     this.me3 = player.position
     this.board = { b: [], f: [] } // doors and fights with room, see Venue.board
@@ -98,10 +100,11 @@ export class Game {
 
   // --- Events from the stage ---------------------------------------------------------------------------------------
   on(type, d) {
-    const fn = this['e_' + type]
+    const own = this['e_' + type]
+    const fn = own ?? this.traps['e_' + type]
     if (!fn) return
     try {
-      fn.call(this, d)
+      fn.call(own ? this : this.traps, d)
     } catch (err) {
       console.error('[game]', type, err)
     }
@@ -143,6 +146,7 @@ export class Game {
     this.bandBack = {}
     if (this.mine) this.mine.own = 0
     this.fx.clear()
+    this.traps.clear()
     this.combat.reset()
     this.setPower(0)
     this.hud.clear()
@@ -167,6 +171,7 @@ export class Game {
     this.food = this.layout.food.map((f, i) => ({ ...f, i, on: !!w.food[i], inst: -1, turn: i }))
     this.beamsDirty = true
     for (const z of w.zones) this.fx.zone(z)
+    this.traps.world(w.traps)
     placePlayer(w.x, w.y + 0.02, w.z, w.a)
     Object.assign(this.me, { hp: w.hp, st: w.st === 'out' ? 'out' : 'play', hold: 0, holdE: 0 })
     if (w.hold === -1) (this.me.hold = -1), this.hands.hold(this.me.weapon)
@@ -203,6 +208,7 @@ export class Game {
     let d = this.dolls.get(i.id)
     if (d) d.set(i)
     else this.dolls.set(i.id, (d = new Doll(i, this.crowd)))
+    if (i.sp) this.traps.dress(d)
     if (i.hold) this.e_ehold({ e: i.id, o: i.hold })
     return d
   }
@@ -217,6 +223,7 @@ export class Game {
     const d = this.dolls.get(e)
     if (!d) return
     // Old bodies melt into goo.
+    if (d.trap) this.traps.e_untrap({ e })
     const p = d.frame.p[0]
     this.fx.splat(p.x, p.z, 0.75)
     this.fx.splashAt(p, '#' + goo.value.getHexString(), 10, 1.4)
@@ -274,6 +281,7 @@ export class Game {
   // Turns a doll into a physics body and sends it flying.
   knock(d, r, i) {
     if (d.finish) return // the finisher lets go later
+    if (d.trap) this.traps.e_untrap({ e: d.id })
     if (this.wantFinisher(d, r, i)) return this.startFinisher(d, r, i)
     d.predT = 0.7
     d.st = r.ko ? 'ko' : 'down'
@@ -287,7 +295,7 @@ export class Game {
     }
     if (d.mode === 'still') return
     const fresh = !d.rag
-    const rag = d.goLimp(Ragdoll, !!this.fx.zoneAt(d.pos.x, d.pos.z, ['water', 'slip', 'foam']))
+    const rag = d.goLimp(Ragdoll, !!this.fx.zoneAt(d.pos.x, d.pos.z, ['water', 'slip', 'foam', 'ice']))
     const part = { head: J.head, body: 0, armL: J.armL, armR: J.armR, legL: J.legL, legR: J.legR }[r.part] ?? 0
     rag.launch(i.dx, i.dz, Math.max(3, r.force) * (r.ko ? 1.15 : 1), part, fresh ? 1 : 0.6)
     rag.slam = 0
@@ -352,6 +360,7 @@ export class Game {
     if (s.k === 'blind') d.splash(s.o, s.t), this.fx.splashAt(at, { ketchup: '#d8221f', mustard: '#f7cf2b', flour: '#fff8ea' }[s.o] ?? '#fff0f4', 16)
     if (s.k === 'frozen') this.fx.cloud(d.pos.x, 0.8, d.pos.z, 0.8, '#dff6ff', 10, 0.8)
     if (s.k === 'shock') this.fx.sparks(at, 16, '#9fe8ff')
+    if (s.k === 'scald') this.fx.cloud(d.pos.x, 1.1, d.pos.z, 0.6, '#ffffff', 4, 0.7), audio.pick('scream', 4, { at: d.pos, group: 'voice', gain: 0.7 })
   }
   // A pot, bucket, bin, plunger or toilet seat stuck on the head
   wearOff(d) {
@@ -435,6 +444,10 @@ export class Game {
   }
   e_drop(d) {
     // Warning circle, then something comes down or shoots up.
+    if (d.k === 'ember') {
+      this.fx.ring(v.set(d.x, 0.06, d.z), 1.3, '#ff9a3d', d.t + 0.1, true)
+      return void this.later(d.t, () => (audio.play('fire', { at: v.set(d.x, 0.4, d.z) }), this.fx.sparks(v, 20)))
+    }
     v.set(d.x, this.layout.floorY(d.x, d.z) + 0.05, d.z)
     this.fx.ring(v, 0.95, d.k === 'water' ? '#7fd0f0' : '#ff5a4a', d.t + 0.1, true)
     this.later(d.t, () => {
@@ -546,6 +559,8 @@ export class Game {
     const t = this.things.list.get(m.o) ?? (m.o && m.t !== undefined ? this.things.add([m.o, m.t, 3, 0, 0, 0, 0]) : null)
     if (!d) return
     d.armed = !!m.o
+    d.item = m.o ? t : null
+    d.hold2 = null
     if (t && m.o) this.things.hold(t, d)
   }
   e_throw(m) {
@@ -689,16 +704,21 @@ export class Game {
     if (z.k === 'water') audio.play('splash', { at: v.set(z.x, 0.2, z.z), gain: 0.7 })
     if (z.k === 'fire') audio.play('fire', { at: v.set(z.x, 0.2, z.z), gain: 0.6 })
   }
+  e_zoneoff({ id, k }) {
+    const z = this.fx.zones.get(id)
+    if (z && k === 'steam') audio.play('hiss', { at: v.set(z.x, 0.3, z.z), gain: 0.8 })
+    this.fx.dropZone(id, k)
+  }
   e_shock({ id }) {
     const z = this.fx.zones.get(id)
     if (!z) return
     for (let i = 0; i < 6; i++) this.fx.sparks(v.set(z.x + (Math.random() - 0.5) * z.r * 1.6, 0.15, z.z + (Math.random() - 0.5) * z.r * 1.6), 8, '#9fe8ff')
     audio.play('zap', { at: v })
-    this.hud.pop('ZAPPED!', 'blue')
   }
   e_boom(b) {
     v.set(b.x, 0.6, b.z)
     const gas = b.k === 'gas'
+    if (b.k === 'cans' || b.k === 'song') return audio.play(b.k === 'song' ? 'sonic' : 'fizz', { at: v }), audio.play('boom', { at: v, gain: 0.5, rate: 1.5 }), this.fx.splashAt(v.setY(1.2), b.k === 'song' ? '#ffe04a' : '#ffb347', 30, 5), this.fx.ring(v, 3, '#ffe04a', 0.4), camShake(0.4), this.hud.pop(b.k === 'song' ? 'LAST SONG!' : 'SODA ROCKET!', 'gold')
     if (b.k === 'dust') return audio.play('slam', { at: v, gain: 0.6 }), this.fx.dust(b.x, 0.1, b.z, 22, 1.6), camShake(0.25)
     audio.play(gas ? 'boom' : 'poof', { at: v, gain: 1 })
     if (b.k === 'foam') this.fx.cloud(b.x, 0.4, b.z, 2.4, '#ffffff', 44, 1.8), audio.play('hiss', { at: v })
@@ -785,6 +805,7 @@ export class Game {
       if (h.k === 'cake') this.hud.splat('#ffc1dd', 2.2), audio.play('splat')
       if (h.k === 'shock') audio.play('zap')
       if (h.k === 'fire') audio.play('hiss', { gain: 0.4 })
+      if (h.k === 'cold') this.hud.splat('#dff6ff', 0.9), audio.play('freeze', { gain: 0.4 })
     }
     if (h.push) {
       const d = Math.hypot(player.position.x - h.x, player.position.z - h.z) || 1
@@ -1150,9 +1171,10 @@ export class Game {
     }
     const held = this.combat.held
     const d = OBJ[held]
-    player.speedMul = (d?.cls === 'huge' ? PLAYER.hugeMul : d?.cls === 'heavy' ? PLAYER.heavyMul : 1) * (this.combat.block ? PLAYER.blockMul : 1) * walkBonus(this.profile)
+    const cold = this.room === 'freezer' ? this.traps.fz.c : 0
+    player.speedMul = (1 - cold * 0.35) * (d?.cls === 'huge' ? PLAYER.hugeMul : d?.cls === 'heavy' ? PLAYER.heavyMul : 1) * (this.combat.block ? PLAYER.blockMul : 1) * walkBonus(this.profile)
     const P = player.position
-    const wet = player.grounded && this.fx.zoneAt(P.x, P.z, ['slip', 'water', 'foam'])
+    const wet = player.grounded && this.fx.zoneAt(P.x, P.z, ['slip', 'water', 'foam', 'ice'])
     player.slippery = wet ? (wet.k === 'water' ? 0.75 : 0.95) : this.room === 'freezer' && player.grounded ? 0.55 : 0
     if (wet && wet !== this.wetWas && Math.hypot(player.velocity.x, player.velocity.z) > 3) audio.play('slip', { gain: 0.5 }), camKick(0.2, 0, 1.2)
     this.wetWas = wet
@@ -1226,6 +1248,7 @@ export class Game {
       A.update(this.fin ? dt : w)
     } else if (this.avatar) this.avatar.root.visible = false
     this.things.update(w, this.time, cam, seen, this.layout.roomAt)
+    this.traps.update(w)
     this.moveShots(w)
     this.moveFood(dt)
     this.waveFx(dt)
@@ -1465,6 +1488,12 @@ export class Game {
     }
     this.things.easy = inputState.device === 'touch'
     const t = this.me.holdE ? null : this.things.aim(eye, dir, 2.9)
+    // Doors and machines: first when both hands are full, else after what lies in front of us
+    const op = this.traps.aim(eye, dir)
+    if (op && (this.me.holdE || (!op.door && this.traps.vessel()) || op.s < 0.1 || (!t && !best))) {
+      this.aimed = op
+      return this.hud.prompt({ thing: op.thing, text: op.text })
+    }
     if (t && !(best && bs < 0.16)) {
       this.aimed = { thing: t }
       return this.hud.prompt({ thing: t, text: `${this.me.hold ? 'SWAP FOR' : 'GRAB'} ${t.d.name.toUpperCase()}` })

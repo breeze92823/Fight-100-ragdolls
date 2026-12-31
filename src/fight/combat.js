@@ -75,6 +75,7 @@ export class Combat {
       return
     }
     if (name === 'block') return this.setBlock(down && this.can())
+    if (name === 'grab' && !down) return this.g.traps.useUp()
     if (!this.can()) return
     if (name === 'throw') {
       if (down) this.held && !this.gun() && (this.throwing = true)
@@ -107,6 +108,11 @@ export class Combat {
     g.used('punch')
     if (held) {
       if (this.gun()) return
+      if (g.traps.fillOf()) {
+        // A full pot is poured over somebody instead of swung.
+        this.busy = this.t + 0.55
+        return g.traps.splash()
+      }
       const d = OBJ[held]
       const c = CLASS[d.cls]
       const at = c.at * (hard ? 1.25 : 1)
@@ -223,6 +229,7 @@ export class Combat {
     this.whiff++
     const reach = o.reach
     v.copy(eye).addScaledVector(dir, Math.min(reach, 1.7))
+    if (g.traps.struck(v, o, eye, dir)) return
     const f = g.things.fixedNear(v, o.k === 'w' ? 0.75 : 0.45)
     if (f) {
       const dmg = o.k === 'w' ? OBJ[o.o].dmg * 0.6 : MOVES[o.mv].dmg
@@ -408,6 +415,7 @@ export class Combat {
     const g = this.g
     const a = g.aimed
     g.used('grab')
+    if (a?.op) return g.traps.use(a)
     if (a?.food !== undefined) return g.send('food', { i: a.food })
     if (a?.doll) return g.send('grabE', { e: a.doll.id })
     if (a?.thing) {
@@ -450,6 +458,7 @@ export class Combat {
     g.hands.kick(0.25 * dt * 30)
     if ((this.gunT -= dt) > 0) return
     this.gunT = 0.22
+    if (fire) g.traps.burn(eye, dir)
     for (const { d, part } of this.targets({ reach: 6.2, arc: 0.26, max: 3 })) {
       v.copy(d.pos).sub(eye)
       const l = Math.hypot(v.x, v.z) || 1

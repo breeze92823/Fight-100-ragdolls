@@ -7,6 +7,7 @@ import { ui } from '../audio/audio.js'
 import { button, el, ICON, money, time } from './dom.js'
 import { CLASSES, crateOdds, KEY_CASH, KEY_PRICE, levelOf } from '../shared/classes.js'
 import { eventNow, PACKS } from '../shared/offers.js'
+import { COMBOS, MASTERY, masteryOf, TACTICS, UPGRADES } from '../shared/trapdata.js'
 import { CLASS_ART, EVENT_ART } from './classart.js'
 import { StartWin } from './startwin.js'
 
@@ -72,7 +73,7 @@ export class Windows {
     const p = this.p
     const act = (m) => this.g.send('act', m)
     const list = []
-    const tabs = this.tabs([['weapons', 'Weapons'], ['powers', 'Power-ups'], ['style', 'Style'], ...(this.o.videos.ready() && this.o.videos.hasItems() ? [['free', 'Free']] : [])])
+    const tabs = this.tabs([['weapons', 'Weapons'], ['powers', 'Power-ups'], ['traps', 'Traps'], ['style', 'Style'], ...(this.o.videos.ready() && this.o.videos.hasItems() ? [['free', 'Free']] : [])])
     if (this.tab === 'weapons') {
       for (const [id, w] of Object.entries(WEAPONS)) {
         const own = p.own.includes(id)
@@ -84,6 +85,14 @@ export class Windows {
       list.push(el('p.note', { text: 'Your own weapon breaks, then repairs itself in 60 seconds. Press 1 to take it out.' }))
     } else if (this.tab === 'powers') {
       for (const [id, w] of Object.entries(POWERUPS)) list.push(el('div.item', {}, el('span.big', { html: id === 'nuke' ? ICON.nuke : ICON.hole }), el('div.it', {}, el('b', { text: `${w.name}  x${p.powers[id]}` }), el('p', { text: w.text })), this.buy(w.price, false, false, () => act({ do: 'power', id }))))
+    } else if (this.tab === 'traps') {
+      const pic = { cold: 'iceblock', oil: 'oil', pin: 'table', shock: 'cable' }
+      for (const [id, u] of Object.entries(UPGRADES)) {
+        const own = p.ups.includes(id)
+        list.push(el('div.item', {}, el('img', {}), el('div.it', {}, el('b', { text: u.name }), el('p', { text: u.text })), own ? button('buyb.on', { text: 'YOURS' }, () => {}) : this.buy(u.price, false, false, () => act({ do: 'upgrade', id }))))
+        list.at(-1).firstChild.src = this.o.thumb(pic[id])
+      }
+      list.push(el('p.note', { text: 'Upgrades are yours for ever and work in every fight.' }))
     } else if (this.tab === 'style') {
       for (const [kind, name] of [['gloves', 'Gloves'], ['goo', 'Goo colour'], ['koFx', 'Knockout effect'], ['finisher', 'Finisher move'], ['hat', 'Hat']]) {
         list.push(el('h3', { text: name }))
@@ -98,8 +107,28 @@ export class Windows {
     return [this.head('SHOP', ICON.shop), tabs, el('div.wbody', {}, list)]
   }
 
+  // Trap combos and practice
+  recipes(tabs) {
+    const p = this.p
+    const found = Object.keys(COMBOS).filter((id) => p.recipes[id]).length
+    return [this.head(`RECIPES  ${found}/${Object.keys(COMBOS).length}`, ICON.book), tabs, el('div.wbody', {},
+      el('p.note', { text: 'Mix two traps and see what happens. Every new combo pays Cash.' }),
+      Object.entries(COMBOS).map(([id, c]) => el('div.item' + (p.recipes[id] ? '' : '.secret'), {}, el('div.it', {}, el('b', { text: p.recipes[id] ? c.name : '???' }), el('p', { text: c.hint + '.' })), el('b.prize', { text: p.recipes[id] ? 'x' + p.recipes[id] : '' }))),
+      el('h3', { text: 'Your practice' }),
+      Object.entries(TACTICS).map(([id, name]) => {
+        const n = p.mast[id] ?? 0
+        const lv = masteryOf(n)
+        const next = MASTERY[lv]
+        const from = MASTERY[lv - 1] ?? 0
+        const bar = el('i')
+        bar.style.transform = `scaleX(${next ? (n - from) / (next - from) : 1})`
+        return el('div.item', {}, el('div.it', {}, el('b', { text: `${name}  level ${lv}` }), el('p', { text: next ? `${n}/${next} for the next level: 8% stronger` : 'Mastered: 32% stronger' }), el('div.mast', {}, bar)))
+      }))]
+  }
   book() {
     const p = this.p
+    const tabs = this.tabs([['objects', 'Objects'], ['recipes', 'Traps']])
+    if (this.tab === 'recipes') return this.recipes(tabs)
     const all = Object.keys(SETS).flatMap(setItems)
     const found = all.filter((k) => p.book[k]).length
     const body = Object.entries(SETS).map(([s, name]) => {
@@ -112,7 +141,7 @@ export class Windows {
         return c
       })))
     })
-    return [this.head(`OBJECT BOOK  ${found}/${all.length}`, ICON.book), el('p.note', { text: 'Knock somebody out with an object to fill its place. New ones pay Cash, full pages pay more.' }), el('div.wbody', {}, body)]
+    return [this.head(`OBJECT BOOK  ${found}/${all.length}`, ICON.book), tabs, el('p.note', { text: 'Knock somebody out with an object to fill its place. New ones pay Cash, full pages pay more.' }), el('div.wbody', {}, body)]
   }
 
   rewards() {

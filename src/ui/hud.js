@@ -22,7 +22,8 @@ export class Hud {
     const root = (this.root = el('div', { id: 'hud' }))
     this.countEl = el('div.count', {}, (this.countN = el('span', { text: '100/100' })), el('i', { text: ' LEFT' }))
     this.bossEl = el('div.bossbar', {}, (this.bossName = el('b')), el('div.bar', {}, (this.bossFill = el('i'))))
-    this.top = el('div.top', {}, this.countEl, this.bossEl)
+    this.lessonEl = el('div.lesson')
+    this.top = el('div.top', {}, this.countEl, this.bossEl, this.lessonEl)
     this.card = button('card', { title: 'Goal' }, () => actions.claim())
     this.cardImg = el('img', {})
     this.cardImg.alt = ''
@@ -159,7 +160,8 @@ export class Hud {
     if (this.slotImg.src !== src) this.slotImg.src = src
     this.slotEl.classList.toggle('held', g.me.hold === -1)
     const h = g.combat.held
-    this.heldEl.textContent = h && g.me.hold !== -1 ? OBJ[h].name : ''
+    const full = { water: 'Water', hot: 'Hot Water', oil: 'Hot Oil' }[g.traps.fillOf()]
+    this.heldEl.textContent = h && g.me.hold !== -1 ? OBJ[h].name + (full ? ': ' + full : '') : ''
     this.heldEl.style.setProperty('--d', g.me.dur ?? 1)
     this.heldEl.classList.toggle('on', !!h && g.me.hold !== -1)
     this.root.classList.toggle('holding', !!h)
@@ -168,6 +170,23 @@ export class Hud {
   goal(g) {
     this.banner(`${g.kind === 'day' ? 'DAILY GOAL' : 'GOAL'} DONE!  +${money(g.cash)}`, 'win')
     bump(this.card)
+  }
+
+  // One line of the first lesson: [before, highlighted, after], or null
+  lesson(t) {
+    const s = t ? t.join('|') : ''
+    if (s === this.lessonS) return
+    this.lessonS = s
+    this.lessonEl.classList.toggle('on', !!t)
+    if (t) this.lessonEl.replaceChildren(t[0], el('b', { text: t[1] }), t[2] ?? '')
+  }
+  // Said until it was done once
+  hint(g, id) {
+    if (this.used?.has(id)) return
+    this.toast(COARSE_POINTER || inputState.device === 'touch' ? 'Tap HIT to splash it, or THROW the whole pot!' : 'Click to splash it, or press F to throw the whole pot!')
+  }
+  hintDone(id) {
+    if (!this.used?.has(id)) this.hintUsed(id)
   }
 
   // --- Health and power --------------------------------------------------------------------------------------------
@@ -228,8 +247,10 @@ export class Hud {
     restart(this.toastEl, 'go')
   }
   no(n) {
+    if (n.why === 'doors') return this.toast(`Shut the freezer doors first: ${n.n} to go.`)
+    if (n.why === 'machine') return this.toast(`Not ready yet: ${Math.ceil(n.t)} s`)
     if (n.why === 'full' && n.do !== 'power') return this.toast('No place left in this fight.'), this.act.no?.(n)
-    this.toast({ cash: 'Not enough Cash yet. Every knockout pays!', cooldown: `Still cooling down: ${Math.ceil(n.t ?? 0)} s`, later: 'Not ready yet. Come back later.', setup: 'Somebody is setting up here. Try another door.', bays: 'All doors are busy. You can still start alone.', far: 'Walk to the door to join.', locked: 'You have not unlocked this level yet.', gone: 'This fight is over.', unknown: 'That cannot be started.', hub: 'You can change your class in the hub.', key: 'You need a key. Every second level gives one.', owned: 'You have this already.', over: 'This event is over.', event: 'This comes with the bundle of the event.', out: 'Get back up first.', full: 'Your pockets are full.' }[n.why] ?? 'That does not work right now.')
+    this.toast({ cash: 'Not enough Cash yet. Every knockout pays!', cooldown: `Still cooling down: ${Math.ceil(n.t ?? 0)} s`, later: 'Not ready yet. Come back later.', setup: 'Somebody is setting up here. Try another door.', bays: 'All doors are busy. You can still start alone.', far: 'Walk to the door to join.', locked: 'You have not unlocked this level yet.', gone: 'This fight is over.', unknown: 'That cannot be started.', hub: 'You can change your class in the hub.', key: 'You need a key. Every second level gives one.', owned: 'You have this already.', over: 'This event is over.', event: 'This comes with the bundle of the event.', out: 'Get back up first.', full: 'Your pockets are full.', vessel: 'You need a pot or a bucket in your hand.', empty: 'Fill it with water at the sink first.', filled: 'It is full already. Splash somebody!', ragdoll: 'Carry a fallen ragdoll here first.', fryer: 'Bring a pot, a bucket or a ragdoll!', broken: 'It is broken. Give it some time.', taken: 'The Manager is hiding in there.' }[n.why] ?? 'That does not work right now.')
     this.act.no?.(n)
   }
   acted(a) {

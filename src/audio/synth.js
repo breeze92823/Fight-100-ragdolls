@@ -219,6 +219,16 @@ const LOOPS = {
 // The hub: a garage door running down its rails, the ring of a stand, the air of a big hall, the machine
 S.shutter = () => mix(band(render(0.5, (t) => rnd() * (0.35 + 0.65 * Math.abs(Math.sin(t * 74))) * Math.min(1, t * 14) * (1 - t / 0.55)), 1500, 0.8, 1.6), ...[0.02, 0.09, 0.16, 0.23, 0.3].map((s, i) => at(ping([[410 + i * 23, 26, 0.3], [930 + i * 31, 34, 0.2]], 0.16), s)), at(mix(thump(0.22, 120, 50, 18, 1.3), ping([[300, 14, 0.4], [710, 18, 0.3]], 0.3)), 0.36))
 S.ring = () => mix(ping([[784, 7, 0.6], [1175, 9, 0.35]], 0.4), at(ping([[1175, 8, 0.4]], 0.35), 0.06))
+// Traps: doors, the dial, frying, flattening
+S.doorshut = () => mix(thump(0.4, 150, 42, 11, 1.6), crack(900, 1.3, 50), at(ping([[340, 16, 0.4], [820, 22, 0.25]], 0.24), 0.05))
+S.dooropen = () => { let p = 0; return mix(render(0.42, (t) => ((p += (210 + 160 * t + 40 * Math.sin(t * 60)) / RATE), ((p % 1) - 0.5) * 0.35 * Math.sin((t / 0.42) * Math.PI))), at(thud(0.1, 40, 700, 0.8), 0.28)) }
+S.doorbang = () => mix(thump(0.3, 135, 50, 15, 1.4), thud(0.14, 30, 620, 1.1), at(mix(thump(0.2, 150, 60, 18, 0.9), crack(1300, 0.4)), 0.11))
+S.dial = () => mix(...[0, 0.06, 0.12, 0.2].map((s) => at(mix(crack(2200, 0.7), tone(0.05, 700, 70, 0.4)), s)), at(thump(0.3, 90, 50, 10, 0.9), 0.26))
+S.glug = () => mix(...[0, 0.12, 0.22, 0.34, 0.44].map((s, i) => at(thump(0.13, 240 + i * 60, 420 + i * 80, 22, 0.8, 9), s)), highpass(noise(0.6, 5, 0.3), 2600))
+S.sizzleup = () => highpass(render(1.1, (t) => rnd() * (u() > 0.93 ? 1 : 0.4) * Math.min(1, t * 18) * Math.exp(-t * 2.6)), 2100)
+S.squash = () => mix(thud(0.24, 14, 520, 1.3), thump(0.3, 300, 60, 13, 1), at(band(noise(0.16, 20), 760, 2, 1.4), 0.06))
+LOOPS.freezer = () => mix(render(3, (t) => Math.sin(t * 62 * TAU) * 0.5 + Math.sin(t * 124 * TAU) * 0.3 + Math.sin(t * 187 * TAU) * 0.12), lowpass(render(3, (t) => rnd() * (0.6 + 0.4 * Math.sin((t / 3) * TAU))), 700))
+LOOPS.fry = () => highpass(render(2, () => rnd() * (u() > 0.965 ? 1 : 0.36)), 1700)
 LOOPS.hall = () => lowpass(render(5, (t) => rnd() * (0.7 + 0.3 * Math.sin((t / 5) * TAU)) + Math.sin(t * 60 * TAU) * 0.05), 260)
 LOOPS.arcade = () => { const o = new Float32Array(Math.floor(4 * RATE)); [523, 659, 784, 1047, 784, 659, 587, 880].forEach((f, i) => { const p = ping([[f, 7, 0.4], [f * 2, 10, 0.16]], 0.45); const s = Math.floor(i * 0.5 * RATE); for (let k = 0; k < p.length && s + k < o.length; k++) o[s + k] += p[k] }); return o }
 for (const k in LOOPS) S['l_' + k] = () => loop(LOOPS[k](), k === 'drip' || k === 'arcade' ? 0.05 : 0.35)

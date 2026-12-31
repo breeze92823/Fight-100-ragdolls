@@ -4,6 +4,7 @@ import { TICK } from '../src/shared/balance.js'
 import { act, newProfile, readProfile } from '../src/shared/economy.js'
 import { RESTAURANT } from '../src/shared/layout.js'
 import { readSnapshot, Stage } from '../src/shared/stage.js'
+import { freezerLesson } from '../src/game/lessons.js'
 import { COMBOS, DOORS, MACHINES, twistOf, UPGRADES } from '../src/shared/trapdata.js'
 
 const FREEZER = DOORS.filter((d) => d.cold).map((d) => d.i)
@@ -318,4 +319,19 @@ test('the twist changes once a week, on Mondays', () => {
   const mon = Date.UTC(2027, 0, 4)
   assert.equal(twistOf(mon).id, twistOf(mon + 6.9 * 864e5).id)
   assert.notEqual(twistOf(mon).id, twistOf(mon - 1).id)
+})
+test('the first lesson leads through the freezer one step at a time and keeps quiet in a boss fight', () => {
+  const doors = [[8, -7], [5, -12.6], [13, -10]].map(([x, z]) => ({ x, z, open: true }))
+  const w = { left: 90, boss: false, busy: false, inside: 0, solid: 0, on: 0, cold: 0, cd: 0, doors, dials: [{ x: 9.6, z: -6 }], me: { x: 8, z: -4, cold: false } }
+  const say = (x) => freezerLesson({ ...w, ...x })?.text[1] ?? null
+  const shut = doors.map((d) => ({ ...d, open: false }))
+  assert.equal(say({}), 'FREEZER')
+  assert.equal(say({ inside: 1 }), 'SHUT THE DOORS')
+  assert.equal(say({ inside: 1, me: { x: 8, z: -9, cold: true } }), 'STEP OUT')
+  assert.equal(say({ inside: 1, doors: shut }), 'DIAL')
+  assert.equal(say({ inside: 1, doors: shut, on: 1 }), 'COLD')
+  assert.equal(say({ inside: 1, on: 1 }), 'SHUT THE DOOR')
+  assert.equal(say({ solid: 2, on: 1, doors: shut }), 'SOLID ICE')
+  assert.equal(say({ boss: true }), null)
+  assert.equal(say({ busy: true }), null)
 })

@@ -22,7 +22,7 @@ float noise3(vec3 x){ vec3 i=floor(x), f=fract(x); f=f*f*(3.-2.*f);
   return mix(mix(mix(hash3(i),hash3(i+vec3(1,0,0)),f.x),mix(hash3(i+vec3(0,1,0)),hash3(i+vec3(1,1,0)),f.x),f.y),
              mix(mix(hash3(i+vec3(0,0,1)),hash3(i+vec3(1,0,1)),f.x),mix(hash3(i+vec3(0,1,1)),hash3(i+vec3(1,1,1)),f.x),f.y),f.z); }
 vec3 gooAt(vec3 p){ return uParty > 0.5 ? 0.55 + 0.45 * cos(6.28 * (p.y * 2.2 + p.x + vec3(0.0, 0.33, 0.67))) : uGoo; }`
-// aFx: x = white flash, y = frozen, z = torn clothes, w = burnt
+// aFx: x = white flash, y = frozen, z = torn clothes, w = burnt (0..1), scalded pink (2..3), fried golden (4..5)
 const FRAG = (head) => `
 vec3 body = vSkin;
 float nz = noise3(vL * 13.0);
@@ -33,7 +33,12 @@ float s2 = vStainB.w > 0.0 ? smoothstep(vStainB.w, vStainB.w * 0.72, distance(vL
 float st = max(s1, s2);
 vec3 gc = gooAt(vL);
 body = mix(body, body * 0.25 + gc * 0.8, st * ${head ? '0.62' : '0.92'});
-body = mix(body, vec3(0.13, 0.1, 0.1), vFx.w * smoothstep(0.35, 0.75, nz + vFx.w * 0.3));
+float bn = vFx.w < 1.5 ? vFx.w : 0.0;
+float pk = vFx.w > 1.5 && vFx.w < 3.5 ? vFx.w - 2.0 : 0.0;
+float gd = vFx.w > 3.5 ? vFx.w - 4.0 : 0.0;
+body = mix(body, vec3(0.13, 0.1, 0.1), bn * smoothstep(0.35, 0.75, nz + bn * 0.3));
+body = mix(body, vec3(1.0, 0.42, 0.45), pk * 0.7);
+body = mix(body, vec3(0.82, 0.4, 0.07) * (0.55 + 0.6 * nz), gd * 0.94);
 body = mix(body, vec3(0.62, 0.88, 1.0) * (0.75 + 0.35 * nz), vFx.y * 0.8);
 diffuseColor.rgb *= body;`
 // Rim shading: white bodies stand out from pale floors through a soft dark edge.
@@ -145,7 +150,7 @@ export class Crowd {
         else u.cloth.setW(k, 9)
         u.a.array.set(d.stains.subarray(i * 8, i * 8 + 4), k * 4)
         u.b.array.set(d.stains.subarray(i * 8 + 4, i * 8 + 8), k * 4)
-        u.fx.setXYZW(k, d.flash[i], d.ice, d.torn, d.burnt)
+        u.fx.setXYZW(k, d.flash[i], d.ice, d.torn, d.gold > 0.01 ? 4 + d.gold : d.scald > 0.01 ? 2 + d.scald : d.burnt)
         if (i === J.head) {
           u.fa.array.set(d.face.a, k * 4)
           u.fb.array.set(d.face.b, k * 4)

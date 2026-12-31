@@ -118,6 +118,8 @@ export function install({ game, view, session, hud, windows, audio, tick, travel
         if (Math.random() < dt * 3) c.press('attack', true), c.press('attack', false)
         if (T - was.t > 5) (target = null), (was.t = T)
       }
+      const shut = game.aimed?.door
+      if (shut && shut.s === 1 && !clear && T > act) return (act = T + 0.8), c.press('grab', true), c.press('grab', false)
       if (T < act || food) return
       if (game.me.power >= 100 && d < 3) return (act = T + 1), c.press('power', true)
       if (!c.held && game.aimed?.thing && T > grabAt && game.aimed.thing.d.cls !== 'huge') return (grabAt = T + 5), (act = T + 0.4), c.press('grab', true)

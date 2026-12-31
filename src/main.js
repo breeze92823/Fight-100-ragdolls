@@ -393,6 +393,7 @@ async function death(o) {
 // --- Start ---------------------------------------------------------------------------------------------------------
 createPlayerBody({
   land: (s) => {
+    if (s > 4.5) game.traps.landed()
     audio.play('land', { gain: Math.min(0.9, s / 12) })
     view.fx.dust(player.position.x, player.position.y, player.position.z, 6, 0.7)
     game.hands.kick(0, -Math.min(1.4, s * 0.12))
@@ -489,7 +490,7 @@ function tick(dt) {
   const c = game.combat
   view.hands.update(w, { dx, dy, speed: Math.hypot(player.velocity.x, player.velocity.z), air: !player.grounded, block: c.block, charge: c.charge, chargeSide: 0, aimThrow: c.throwing, hide: game.me.st !== 'play' || !fp, dur: game.me.dur })
   hud.update(dt, game, view.camera, window.innerWidth, window.innerHeight)
-  guide.update(dt, player.renderPosition, game.peace && !traveling && !windows.isOpen ? hud.guideTo : null)
+  guide.update(dt, player.renderPosition, game.peace && !traveling && !windows.isOpen ? hud.guideTo : null, !game.peace && !windows.isOpen ? game.traps.path : null)
   if (game.peace && !hud.hub.learned) {
     // The key hints go away one by one, as soon as they were used.
     if (Math.hypot(player.velocity.x, player.velocity.z) > 2) hud.hub.used('move')
