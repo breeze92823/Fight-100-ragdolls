@@ -10,9 +10,10 @@ import { applyProportions, attachEquippedAccessories } from '../avatar/loader.js
 import { makeAnimator } from '../avatar/animator.js'
 import { PlayerRig, PoseBuffer } from '../avatar/rig.js'
 import { J } from '../dolls/parts.js'
-import { gearGeometry } from '../dolls/outfits.js'
+import { CLASS_HAT, gearGeometry } from '../dolls/outfits.js'
 import { model } from '../world/models.js'
-import { solidMaterial } from '../world/kit.js'
+import { COSMETICS } from '../shared/economy.js'
+import { Kit, solidMaterial } from '../world/kit.js'
 import { measure, tones } from './figures.js'
 
 const D = Math.PI / 180
@@ -33,6 +34,16 @@ const ACT = {
 }
 export const SWING_ACT = { jab: ['jabR', 'jabL'], upper: ['upper', 'upper'], hard: ['hard', 'hard'], kick: ['kick', 'kick'], shoulder: ['block', 'block'], shove: ['block', 'block'] }
 
+// A hat bought here, else what the class wears
+const hats = new Map()
+function classHat(cls) {
+  if (!hats.has(cls)) {
+    const [id, tint] = CLASS_HAT[cls]
+    hats.set(cls, new Kit().stamp(gearGeometry(id), { tint }).geometry())
+  }
+  return hats.get(cls)
+}
+export const hatOf = (eq) => (eq?.hat && eq.hat !== 'none' ? COSMETICS.hat[eq.hat]?.v : CLASS_HAT[eq?.cls] ? 'class:' + eq.cls : '') ?? ''
 let emotes = null
 const list = (url) => fetch(url).then((r) => r.json()).then((l) => new Map((Array.isArray(l) ? l : l.emotes ?? l.walks ?? l.items ?? []).map((e) => [String(e.id), e.clip ?? e]))).catch(() => new Map())
 const emoteClip = async (id, api) => (await (emotes ??= list(`${api}/v1/avatar/emotes`))).get(String(id))
@@ -141,7 +152,7 @@ export class Avatar {
     this.hat = id
     this.hatMesh?.removeFromParent()
     this.hatMesh = null
-    const g = { partyhat: () => gearGeometry('partyhat'), chefhat: () => gearGeometry('chefhat'), crown: () => gearGeometry('crown'), pot: () => model('pot').solid }[id]
+    const g = { partyhat: () => gearGeometry('partyhat'), chefhat: () => gearGeometry('chefhat'), crown: () => gearGeometry('crown'), pot: () => model('pot').solid, santa: () => gearGeometry('santa') }[id] ?? (id?.startsWith('class:') ? () => classHat(id.slice(6)) : null)
     const head = this.bones?.Neck1
     if (!g || !head) return
     const m = (this.hatMesh = new THREE.Mesh(g(), solidMaterial()))

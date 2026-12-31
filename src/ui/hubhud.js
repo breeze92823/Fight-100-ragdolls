@@ -5,6 +5,9 @@ import { Vector3 } from 'three'
 import { GIFT_AFTER } from '../shared/balance.js'
 import { HUB_BAYS, HUB_STANDS } from '../shared/hubLayout.js'
 import { LEVELS } from '../shared/balance.js'
+import { levelOf } from '../shared/classes.js'
+import { eventNow } from '../shared/offers.js'
+import { CLASS_ART, EVENT_ART } from './classart.js'
 import { button, el, ICON, money, time } from './dom.js'
 import { badges, nextStep } from './nextstep.js'
 
@@ -34,14 +37,15 @@ export class HubHud {
       star: tile('star', 'REWARDS', ICON.star, () => actions.open('star')),
       shop: tile('shop', 'SHOP', ICON.shop, () => actions.open('shop')),
       gift: tile('gift', 'FREE GIFT', ICON.gift, () => actions.gift()),
-      // An event takes this place while it runs (phase H5).
+      // While an event runs, it takes the place of the book.
+      event: tile('event', 'EVENT', '', () => actions.open('event')),
       book: tile('book', 'BOOK', ICON.book, () => actions.open('book')),
     }
     this.goal = el('div.hgoal')
     this.right = el('div.hright', {}, el('div.chips', {}, this.cash, this.keysB, this.level), el('div.tiles', {}, Object.values(this.tiles)), this.goal)
     this.play = button('play', { text: 'PLAY' }, () => actions.play())
     this.classes = button('side.s-classes', { title: 'Classes' }, () => actions.open('classes'))
-    this.classes.append(el('span.perch', { html: ICON.brawler }), el('b', { text: 'CLASSES' }))
+    this.classes.append((this.classPic = el('span.perch', { html: ICON.brawler })), el('b', { text: 'CLASSES' }))
     this.weapons = button('side.s-weapons', { title: 'Weapons' }, () => actions.open('shop', 'weapons'))
     this.weapons.append(el('span.perch', {}, (this.weaponImg = el('img'))), el('b', { text: 'WEAPONS' }))
     this.weaponImg.alt = ''
@@ -66,7 +70,6 @@ export class HubHud {
     if (!on) for (const e of this.bayTags) e.classList.remove('on')
     this.t = 0
   }
-  // Keys and levels arrive with phase H5. Until the profile has them, nothing is shown: no dead buttons.
   showKeys(n) {
     this.keysB.classList.toggle('hide', n === null)
     if (n !== null) this.keysN.textContent = n
@@ -81,6 +84,10 @@ export class HubHud {
     this.p = p
     const c = money(p.cash)
     if (this.cashN.textContent !== c) this.cashN.textContent = c
+    const l = levelOf(p.xp)
+    this.showLevel(l.level, l.have, l.need)
+    this.showKeys(p.keys)
+    if (this.cls !== p.cls) this.classPic.innerHTML = CLASS_ART[(this.cls = p.cls)]
     const src = this.hud.act.thumb(p.weapon)
     if (this.weaponImg.src !== src) this.weaponImg.src = src
     this.t = 0
@@ -155,6 +162,13 @@ export class HubHud {
     // The gift's timer goes on between two profiles.
     const rest = Math.max(0, GIFT_AFTER - p.gift.t - (g.time - (g.profAt ?? g.time)))
     const b = badges(p, now)
+    const ev = eventNow(now)
+    if ((ev?.id ?? '') !== this.ev) {
+      this.ev = ev?.id ?? ''
+      this.tiles.event.classList.toggle('hide', !ev)
+      this.tiles.book.classList.toggle('hide', !!ev)
+      if (ev) this.tiles.event.firstChild.innerHTML = EVENT_ART[ev.id]
+    }
     this.tiles.star.classList.toggle('new', b.star)
     this.tiles.gift.classList.toggle('new', b.gift)
     const gt = b.gift ? 'OPEN IT!' : time(rest)

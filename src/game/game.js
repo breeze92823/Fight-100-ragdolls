@@ -5,7 +5,8 @@ import { inputState } from '../input.js'
 import { GIFT_AFTER, PLAYER } from '../shared/balance.js'
 import { BOSSES } from '../shared/bosses.js'
 import { applyHit, INJ } from '../shared/combat.js'
-import { COSMETICS, left } from '../shared/economy.js'
+import { maxHp, walkBonus } from '../shared/classes.js'
+import { COSMETICS, left, lookOf } from '../shared/economy.js'
 import { roomAt as restRoom } from '../shared/layout.js'
 import { EFFECTS, OBJ, OBJ_IDS } from '../shared/objects.js'
 import { line } from '../shared/speech.js'
@@ -23,7 +24,7 @@ import { isBrittle, Things } from '../fight/things.js'
 import { releaseLock } from '../input.js'
 import { isFirstPerson } from '../modes.js'
 import { placePlayer, player, shovePlayer } from '../player.js'
-import { Avatar } from './avatar.js'
+import { Avatar, hatOf } from './avatar.js'
 import { Figures } from './figures.js'
 import { ringAt } from '../shared/hubLayout.js'
 
@@ -186,7 +187,8 @@ export class Game {
     this.cd = { nuke: this.time + p.cd.nuke, blackhole: this.time + p.cd.blackhole }
     this.hands.setGloves(COSMETICS.gloves[p.eq.gloves]?.v ?? '#f6eec0')
     this.paintGoo()
-    this.avatar?.setHat(COSMETICS.hat[p.eq.hat]?.v)
+    this.avatar?.setHat(hatOf(lookOf(p)))
+    this.view.places.get('hub')?.house?.setClass?.(p.cls)
     this.hud.setProfile(p, this)
     if (first) this.hud.count(left(p))
   }
@@ -316,6 +318,7 @@ export class Game {
     else if (k === 'confetti') this.fx.confetti(p, 26 * n)
     else if (k === 'feathers') for (let i = 0; i < 14 * n; i++) this.fx.bit(p.x, p.y, p.z, (Math.random() - 0.5) * 4, 1.5 + Math.random() * 2.5, (Math.random() - 0.5) * 4, 0.03, 0.005, 0.11, '#ffffff', 2.4, 1)
     else if (k === 'coins') for (let i = 0; i < 12 * n; i++) this.fx.bit(p.x, p.y, p.z, (Math.random() - 0.5) * 3, 3 + Math.random() * 2, (Math.random() - 0.5) * 3, 0.07, 0.07, 0.015, '#ffc531', 2)
+    else if (k === 'snow') for (let i = 0; i < 22 * n; i++) this.fx.bit(p.x, p.y + 0.4, p.z, (Math.random() - 0.5) * 4, 1 + Math.random() * 3, (Math.random() - 0.5) * 4, 0.05, 0.05, 0.05, i % 3 ? '#ffffff' : '#9fe3ff', 2.6, 1)
     else for (let i = 0; i < 3 * n; i++) this.later(i * 0.14, () => (v2.set(p.x + (Math.random() - 0.5) * 2, p.y + 1 + Math.random(), p.z + (Math.random() - 0.5) * 2), this.fx.stars(v2, 14, ['#ff4f8b', '#4ec3ff', '#ffd23d'][i % 3], 5), this.fx.ring(v2, 1, '#ffffff'), audio.play('pop', { at: v2, gain: 0.6 })))
   }
   e_atk(a) {
@@ -860,6 +863,15 @@ export class Game {
   e_book(b) {
     this.hud.toast(b.set ? `Set complete! +$${b.cash}` : `New in your object book: ${OBJ[b.o].name}  +$${b.cash}`)
   }
+  e_levelup(u) {
+    this.hud.banner(`LEVEL ${u.level}!`, 'win')
+    if (u.keys) this.hud.toast(`Level ${u.level}! You got ${u.keys > 1 ? u.keys + ' keys' : 'a key'} for the class crate.`)
+    audio.play('goal', { group: 'ui', gain: 0.8 })
+  }
+  e_gotkey() {
+    this.hud.toast('Well fought! Here is a key for the class crate.')
+    audio.play('goal', { group: 'ui', gain: 0.8 })
+  }
   e_got(g) {
     if (g.weapon === 'knuckles') this.hud.toast('Brass Knuckles are yours! Fists hit 20% harder.'), audio.play('goal', { group: 'ui' })
   }
@@ -955,7 +967,7 @@ export class Game {
     this.nearT = 0
     o.avatar.pos.set(i.x, i.y, i.z)
     o.avatar.out = i.st === 'out'
-    o.avatar.setHat(COSMETICS.hat[i.eq?.hat]?.v)
+    o.avatar.setHat(hatOf(i.eq))
     this.others.set(i.id, o)
     this.byN.set(i.n, o)
     if (i.hold) this.e_phold({ id: i.id, o: i.hold, w: i.weapon })
@@ -1002,7 +1014,7 @@ export class Game {
   }
   e_peq({ id, eq }) {
     const o = this.others.get(id)
-    if (o) (o.info.eq = eq), o.avatar.setHat(COSMETICS.hat[eq.hat]?.v)
+    if (o) (o.info.eq = eq), o.avatar.setHat(hatOf(eq))
   }
   e_shoved({ id, dx, dz }) {
     if (id === this.id) shovePlayer(dx, dz, 6, 2), camShake(0.3), audio.play('boing', { gain: 0.6 })
@@ -1114,7 +1126,7 @@ export class Game {
   setAvatar(look) {
     if (!this.avatar) (this.avatar = new Avatar(this.scene, look, this.platform.avatar)), (this.avatar.show = false), (this.mine = { avatar: this.avatar, info: { n: 98 } })
     else this.avatar.setLook(look)
-    this.avatar.setHat(COSMETICS.hat[this.profile?.eq.hat]?.v)
+    if (this.profile) this.avatar.setHat(hatOf(lookOf(this.profile)))
   }
 
   // --- Every frame ------------------------------------------------------------------------------------------------------------------------------
@@ -1139,7 +1151,7 @@ export class Game {
     }
     const held = this.combat.held
     const d = OBJ[held]
-    player.speedMul = (d?.cls === 'huge' ? PLAYER.hugeMul : d?.cls === 'heavy' ? PLAYER.heavyMul : 1) * (this.combat.block ? PLAYER.blockMul : 1)
+    player.speedMul = (d?.cls === 'huge' ? PLAYER.hugeMul : d?.cls === 'heavy' ? PLAYER.heavyMul : 1) * (this.combat.block ? PLAYER.blockMul : 1) * walkBonus(this.profile)
     const P = player.position
     const wet = player.grounded && this.fx.zoneAt(P.x, P.z, ['slip', 'water', 'foam'])
     player.slippery = wet ? (wet.k === 'water' ? 0.75 : 0.95) : this.room === 'freezer' && player.grounded ? 0.55 : 0
@@ -1340,7 +1352,7 @@ export class Game {
       f.turn += dt
       this.view.placeFood(T.mesh, f.inst, f, this.layout.floorY(f.x, f.z))
       // Walking over food eats it when it helps.
-      if (this.me.st === 'play' && this.me.hp < PLAYER.hp - 20 && Math.hypot(f.x - player.position.x, f.z - player.position.z) < 1 && this.time > (f.ask ?? 0)) (f.ask = this.time + 0.7), this.send('food', { i: f.i })
+      if (this.me.st === 'play' && this.me.hp < maxHp(this.profile) - 20 && Math.hypot(f.x - player.position.x, f.z - player.position.z) < 1 && this.time > (f.ask ?? 0)) (f.ask = this.time + 0.7), this.send('food', { i: f.i })
     }
     if (this.beamsDirty || this.room !== this.beamRoom) {
       this.beamsDirty = false
@@ -1379,13 +1391,14 @@ export class Game {
       for (const d of this.dolls.values()) if (d.show && !d.dead && Math.random() < 0.12 && this.layout.roomAt(d.pos.x, d.pos.z) === 'freezer') d.headPos(v), F.emit(v.x + Math.sin(d.yaw) * 0.25, v.y - 0.08, v.z + Math.cos(d.yaw) * 0.25, Math.sin(d.yaw) * 0.5, 0.15, Math.cos(d.yaw) * 0.5, 1, 1, 1, 0.3, 0.14, 0.9, 0, 0, 0.35)
     }
   }
-  // Hub: dust in the lamp light, sparks over the crate and the packs, green wisps round the Landlord
+  // Hub: snow at the event stand in winter, dust in the lamp light, sparks over the crate and the packs, green wisps round the Landlord
   hubAir(dt) {
     if ((this.airT = (this.airT ?? 0) - dt) > 0) return
     this.airT = 0.14
     const p = player.position
     const F = this.fx
     const r = (n) => (Math.random() - 0.5) * n
+    if (this.view.house.event?.id === 'winter' && Math.hypot(p.x + 6, p.z - 7.2) < 18) for (let i = 0; i < 2; i++) F.emit(-6 + r(3), 3.6 + Math.random(), 7.2 + r(3), r(0.3), -0.7, r(0.3), 1, 1, 1, 0.8, 0.045, 4.5, 0)
     F.emit(p.x + r(14), 0.8 + Math.random() * 4, p.z + r(14), r(0.12), 0.05, r(0.12), 1, 0.92, 0.75, 0.35, 0.03, 4, 0)
     for (const [x, y, z, c, w] of [[-12.8, 2, -10.2, [1, 0.8, 0.25], 1.7], [6, 1.6, 7.2, [1, 0.6, 1], 1.5]]) if (Math.hypot(p.x - x, p.z - z) < 16) F.emit(x + r(w), y + r(1.2), z + r(w), 0, 0.35, 0, ...c, 0.9, 0.05, 1.2, 0, 3)
     if (Math.hypot(p.x - 12.8, p.z + 10.2) < 16) F.emit(12.8 + r(1.4), 0.5, -10.2 + r(1.4), r(0.2), 0.8, r(0.2), 0.3, 1, 0.55, 0.3, 0.22, 1.5, 0.1, 0, 0.25)
@@ -1434,7 +1447,7 @@ export class Game {
       if (s !== this.ring && s) audio.play('ring', { gain: 0.5, group: 'ui', vary: 0.03 })
       this.ring = s
       if (s) this.aimed = { ring: s }
-      return this.hud.prompt(s ? { ring: true, text: s.open ? `OPEN ${s.name}` : s.id === 'event' ? s.name : `${s.name}: COMING SOON` } : null)
+      return this.hud.prompt(s ? { ring: true, text: s.open || (s.id === 'event' && this.view.house.event) ? `OPEN ${s.id === 'event' ? this.view.house.event.name.toUpperCase() : s.name}` : s.name } : null)
     }
     if (!this.combat.can() || this.fin) return this.hud.prompt(null)
     this.combat.look()

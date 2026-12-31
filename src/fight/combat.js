@@ -254,7 +254,7 @@ export class Combat {
       return
     }
     if (d.fresh) Object.assign(d, freshHp(d.seed, g.practice ? 90 : left(P), P.run.night, d.add)), (d.fresh = false)
-    const h = { ...info, combo: this.t - this.comboT < COMBO.keep ? this.combo : 0, knuckles: P.knuckles, behind: d.guard && Math.cos(Math.atan2(eye.x - d.pos.x, eye.z - d.pos.z) - d.yaw) < 0.25 }
+    const h = { ...info, combo: this.t - this.comboT < COMBO.keep ? this.combo : 0, knuckles: P.knuckles, cls: P.cls, behind: d.guard && Math.cos(Math.atan2(eye.x - d.pos.x, eye.z - d.pos.z) - d.yaw) < 0.25 }
     const r = resolveHit({ id: d.id, hp: d.hp, hpMax: d.hpMax, segs: d.segs, hits: d.hits, teeth: d.teeth, inj: d.inj, st: d.st, boss: d.boss, guard: d.guard, frozen: d.flags & 16, wear: d.wear }, h)
     applyHit(d, r)
     d.mineN = r.n

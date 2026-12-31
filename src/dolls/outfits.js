@@ -46,6 +46,9 @@ export const GEAR = {
   hornhat: ['head', (k) => { lid(k, '#8f9dad', 0.35, 0.14, { gloss: 0.9 }); k.ring(0.216, 0.02, '#5d6877', { y: 0.36, rx: H, seg: 20 }); for (const s of [-1, 1]) k.cone(0.045, 0.18, W, { x: s * 0.235, y: 0.47, rz: -s * 0.45, seg: 8 }) }],
   crown: ['head', (k) => { k.cyl(0.2, 0.19, 0.08, GOLD, { y: 0.44, seg: 18, gloss: 1 }); for (let i = 0; i < 7; i++) k.cone(0.045, 0.12, GOLD, { x: Math.sin(i * 0.9) * 0.18, z: Math.cos(i * 0.9) * 0.18, y: 0.53, seg: 4, gloss: 1 }), k.ball(0.022, i % 2 ? RED : '#4ec3ff', { x: Math.sin(i * 0.9) * 0.2, z: Math.cos(i * 0.9) * 0.2, y: 0.44, glow: 0.3 }) }],
   bump: ['head', (k) => { k.ball(0.075, '#c58af5', { x: 0.08, y: 0.42, z: 0.05, s: [1, 1.25, 1], seg: 10 }); k.ball(0.04, '#ff9ec0', { x: 0.08, y: 0.495, z: 0.05, seg: 8 }) }],
+  headband: ['head', (k) => { k.cyl(0.224, 0.224, 0.06, W, { y: 0.335, seg: 18 }); k.box(0.05, 0.03, 0.22, W, { x: 0.05, y: 0.3, z: -0.3, rx: 0.5 }); k.box(0.05, 0.03, 0.2, W, { x: -0.05, y: 0.27, z: -0.28, rx: 0.8 }) }],
+  tophat: ['head', (k) => { k.cyl(0.33, 0.33, 0.03, W, { y: 0.41, seg: 22 }); k.lathe([[0.2, 0], [0.205, 0.05], [0.23, 0.42], [0, 0.43]], W, { y: 0.41, seg: 20 }); k.cyl(0.212, 0.207, 0.075, GOLD, { y: 0.465, seg: 20, gloss: 1 }) }],
+  santa: ['head', (k) => { k.lathe([[0.215, 0], [0.2, 0.1], [0.13, 0.24], [0.05, 0.36], [0, 0.38]], '#e0262b', { y: 0.36, z: -0.02, rx: -0.18, seg: 16 }); k.ring(0.205, 0.045, '#ffffff', { y: 0.37, rx: H, seg: 18 }); k.ball(0.065, '#ffffff', { y: 0.72, z: -0.1, seg: 9 }) }],
   // Chest
   apron: ['torso', (k) => { k.box(0.3, 0.3, 0.02, W, { y: 0.27, z: 0.178, rx: -0.08, r: 0.02 }); k.cyl(0.215, 0.27, 0.46, W, { y: -0.12, z: 0.015, s: [1.05, 1, 0.78], seg: 16, open: true }); k.cyl(0.205, 0.205, 0.045, W, { y: 0.08, s: [1.06, 1, 0.76], seg: 16 }); for (const s of [-1, 1]) k.rod([s * 0.13, 0.41, 0.16], [s * 0.08, 0.55, 0.02], 0.012, W) }],
   skirt: ['torso', (k) => { k.lathe([[0.185, 0.1], [0.2, 0.05], [0.36, -0.36]], W, { s: [1.02, 1, 0.86], seg: 18 }); k.lathe([[0.36, -0.36], [0.35, -0.4]], '#ffffff', { s: [1.02, 1, 0.86], seg: 18 }) }],
@@ -104,6 +107,8 @@ export function dress(role, seed, boss = '') {
     default: return outfit({ shirt: bare(8) ? null : p(1, SHIRTS), sleeve: bare(8) ? 9 : p(4, [0.0, -0.14, -0.35]), sleeveC: p(1, SHIRTS), pants: bare(8) || bare(11) ? null : p(2, PANTS), shoes: null, gear: [...hair(3), ...some(5, 0.2, ['glasses']), ...some(7, 0.15, ['handbag', p(8, SHIRTS)]), ...some(9, 0.12, ['beard', p(4, HAIR)])] })
   }
 }
+// What a class wears on the head of the player's own avatar, unless a hat was chosen: [gear, colour]
+export const CLASS_HAT = { brawler: ['headband', '#ff7a1a'], waiter: ['beret', '#2a2f3c'], chef: ['chefhat', '#ffffff'], pitcher: ['cap', '#2f7bff'], bouncer: ['shades', '#ffffff'], rocker: ['mohawk', '#e0262b'], dentist: ['short', '#d8dce2'], landlord: ['tophat', '#1f5f3c'] }
 export function gearGeometry(id) {
   const k = new Kit()
   k.shade = 0.12

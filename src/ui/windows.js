@@ -5,6 +5,9 @@ import { COSMETICS, DAILY, dailyChallenges, dailyReady, DAY, left, POWERUPS, unl
 import { OBJ, SETS, setItems } from '../shared/objects.js'
 import { ui } from '../audio/audio.js'
 import { button, el, ICON, money, time } from './dom.js'
+import { CLASSES, crateOdds, KEY_CASH, KEY_PRICE, levelOf } from '../shared/classes.js'
+import { eventNow, PACKS } from '../shared/offers.js'
+import { CLASS_ART, EVENT_ART } from './classart.js'
 import { StartWin } from './startwin.js'
 
 export class Windows {
@@ -24,7 +27,7 @@ export class Windows {
     return this.g.profile
   }
   open(id, arg) {
-    const make = { shop: this.shop, book: this.book, star: this.rewards, results: this.results, leave: this.leave, classes: this.classes, start: () => this.starter.view(), settings: this.shop }[id]
+    const make = { shop: this.shop, book: this.book, star: this.rewards, results: this.results, leave: this.leave, classes: this.classes, crate: this.crate, keys: this.crate, packs: this.packs, event: this.event, start: () => this.starter.view(), settings: this.shop }[id]
     if (!make || !this.p) return
     const again = this.open_ === id
     if (id === 'start' && !again) this.starter.reset()
@@ -84,10 +87,10 @@ export class Windows {
     } else if (this.tab === 'style') {
       for (const [kind, name] of [['gloves', 'Gloves'], ['goo', 'Goo colour'], ['koFx', 'Knockout effect'], ['finisher', 'Finisher move'], ['hat', 'Hat']]) {
         list.push(el('h3', { text: name }))
-        list.push(el('div.swatches', {}, Object.values(COSMETICS[kind]).map((c) => {
+        list.push(el('div.swatches', {}, Object.values(COSMETICS[kind]).filter((c) => !c.ev || p.cos[kind].includes(c.id)).map((c) => {
           const own = p.cos[kind].includes(c.id)
           const on = p.eq[kind] === c.id
-          const sw = el('i', { style: { background: c.v === 'rainbow' ? 'conic-gradient(#ff4f8b,#ffd23d,#4ec3ff,#6fe07a,#ff4f8b)' : /^#/.test(c.v) ? c.v : 'linear-gradient(160deg,#3b4664,#252c42)' }, text: /^#|rainbow/.test(c.v) ? '' : { stars: '★', confetti: '🎉', feathers: '🪶', coins: '$', fireworks: '✸', classic: '➜', uppercut: '⬆', spin: '↻', slam: '⬇', partyhat: '🥳', chefhat: '👨‍🍳', pot: '🍲', crown: '👑' }[c.v] ?? '–' })
+          const sw = el('i', { style: { background: c.v === 'rainbow' ? 'conic-gradient(#ff4f8b,#ffd23d,#4ec3ff,#6fe07a,#ff4f8b)' : /^#/.test(c.v) ? c.v : 'linear-gradient(160deg,#3b4664,#252c42)' }, text: /^#|rainbow/.test(c.v) ? '' : { stars: '★', confetti: '🎉', feathers: '🪶', coins: '$', fireworks: '✸', classic: '➜', uppercut: '⬆', spin: '↻', slam: '⬇', partyhat: '🥳', chefhat: '👨‍🍳', pot: '🍲', crown: '👑', santa: '🎅', snow: '❄' }[c.v] ?? '–' })
           return button('sw' + (on ? '.on' : own ? '.own' : '') + (!own && p.cash < c.price ? '.poor' : ''), {}, () => act({ do: 'cosmetic', kind, id: c.id })).appendChild(sw).parentNode.appendChild(el('span', { text: c.name })).parentNode.appendChild(el('b', { text: on ? 'IN USE' : own ? 'USE' : money(c.price) })).parentNode
         })))
       }
@@ -165,9 +168,71 @@ export class Windows {
     }, 3350)
   }
 
-  // Only the class everybody has. The others come with phase H5; until then nothing is promised for sale.
   classes() {
-    return [this.head('CLASSES', ICON.brawler), el('div.wbody', {}, el('div.item', {}, el('span.big', { html: ICON.brawler }), el('div.it', {}, el('b', { text: 'Brawler' }), el('p', { text: 'Good with bare hands. Yours from the start.' })), button('buyb.on', { text: 'IN USE' }, () => {})), el('p.note', { text: 'More classes are on their way.' }))]
+    const p = this.p
+    const l = levelOf(p.xp)
+    const list = Object.entries(CLASSES).sort((a, b) => (b[0] === p.cls) - (a[0] === p.cls) || (b[0] === this.tab) - (a[0] === this.tab))
+    return [
+      this.head('CLASSES', CLASS_ART[p.cls]),
+      el('div.wbody', {}, el('p.note', { text: `Level ${l.level}  ·  ${l.have} / ${l.need} XP  ·  every second level gives a key` }), list.map(([id, c]) => {
+        const own = p.classes.includes(id)
+        return el('div.item', {}, el('span.big', { html: CLASS_ART[id] }), el('div.it', {}, el('b', { text: c.name }), el('p', { text: c.text + (c.odds && !own ? ' Also in the crate.' : '') })), this.buy(c.price, own, p.cls === id, () => p.cls !== id && this.g.send('act', { do: 'class', id })))
+      })),
+    ]
+  }
+  // The class crate: chances always visible, never a class twice.
+  crate() {
+    const p = this.p
+    const odds = crateOdds(p.classes)
+    const act = (m) => this.g.send('act', m)
+    if (this.prize) {
+      // The server has decided already; this only shows it, and a tap skips the wait.
+      const { cls, open } = this.prize
+      const box = el('div.prize' + (open ? '.open' : ''), {}, el('span.pbox', { html: open ? CLASS_ART[cls] : '<b>?</b>' }), el('h2', { text: open ? CLASSES[cls].name + '!' : 'OPENING...' }), el('p.note', { text: open ? CLASSES[cls].text : 'Tap to skip' }))
+      if (!open) box.addEventListener('click', () => this.reveal())
+      return [this.head('CLASS CRATE', ICON.key), el('div.wbody.center', {}, box), el('div.wfoot', {}, open ? [button('bigb', { text: 'WEAR IT' }, () => (act({ do: 'class', id: cls }), (this.prize = null), this.close())), button('bigb.stay', { text: 'OK' }, () => ((this.prize = null), this.refresh()))] : null)]
+    }
+    const foot = odds.length
+      ? [button('bigb' + (p.keys ? '' : '.off'), { text: p.keys ? `OPEN  (${p.keys} KEY${p.keys > 1 ? 'S' : ''})` : 'NO KEYS' }, () => !this.opening && ((this.opening = true), setTimeout(() => (this.opening = false), 1500), act({ do: 'crate' }))), button('bigb.stay' + (p.cash < KEY_PRICE ? '.off' : ''), { text: 'KEY  ' + money(KEY_PRICE) }, () => act({ do: 'key' }))]
+      : [button('bigb' + (p.keys ? '' : '.off'), { text: p.keys ? `KEY FOR ${money(KEY_CASH)}` : 'NO KEYS' }, () => act({ do: 'keycash' }))]
+    return [
+      this.head('CLASS CRATE', ICON.key),
+      el('div.wbody', {}, el('p.note', { text: odds.length ? 'One key opens the crate. You never get a class twice. A key comes with every second level.' : 'You have every class of the crate. Keys that are left can be changed into Cash.' }), odds.map(([id, o]) => el('div.item', {}, el('span.big', { html: CLASS_ART[id] }), el('div.it', {}, el('b', { text: CLASSES[id].name }), el('p', { text: CLASSES[id].text })), el('b.odds', { text: (Math.round(o * 10) / 10) + '%' })))),
+      el('div.wfoot', {}, foot),
+    ]
+  }
+  won(cls) {
+    this.prize = { cls, open: false }
+    this.opening = false
+    if (this.open_ !== 'crate' && this.open_ !== 'keys') this.open('crate')
+    else this.refresh()
+    for (let i = 0; i < 7; i++) setTimeout(() => this.prize && !this.prize.open && ui('tick', { gain: 0.5 }), i * 230)
+    setTimeout(() => this.reveal(), 1700)
+  }
+  reveal() {
+    if (!this.prize || this.prize.open) return
+    this.prize.open = true
+    ui('goal')
+    this.refresh()
+  }
+  packs() {
+    const p = this.p
+    const pic = { starter: el('img', {}), pro: el('span.big', { html: ICON.key }) }
+    pic.starter.src = this.o.thumb('hammer')
+    const list = Object.entries(PACKS).filter(([id, k]) => !(id === 'starter' && k.weapon && p.own.includes(k.weapon) && !p.packs.includes(id)))
+    return [this.head('PACKS', ICON.gift), el('div.wbody', {}, list.map(([id, k]) => {
+      const own = p.packs.includes(id)
+      return el('div.item' + (own ? '.done' : ''), {}, pic[id], el('div.it', {}, el('b', { text: k.name }), el('p', { text: k.text })), own ? button('buyb.on', { text: 'YOURS' }, () => {}) : this.buy(k.price, false, false, () => this.g.send('act', { do: 'pack', id })))
+    }), el('p.note', { text: 'Every pack can be bought once, with Cash.' }))]
+  }
+  event() {
+    const p = this.p
+    const e = eventNow(p.now + (performance.now() - (this.g.profAtMs ?? performance.now())))
+    if (!e) return [this.head('EVENT', ICON.gift), el('div.wbody', {}, el('p.note', { text: 'No event is running right now.' }))]
+    const own = e.items.every(([k, id]) => p.cos[k].includes(id))
+    const end = new Date(e.end - 1).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' })
+    const KIND = { hat: 'Hat', gloves: 'Gloves', goo: 'Goo colour', koFx: 'Knockout effect' }
+    return [this.head(e.name.toUpperCase(), EVENT_ART[e.id]), el('div.wbody', {}, e.items.map(([k, id]) => el('div.item', {}, el('span.big.dot', { style: { background: /^#/.test(COSMETICS[k][id].v) ? COSMETICS[k][id].v : '#3b4664' }, text: { hat: '🎅', koFx: '❄' }[k] ?? '' }), el('div.it', {}, el('b', { text: COSMETICS[k][id].name }), el('p', { text: KIND[k] })))), el('p.note', { text: `On sale until ${end}. What you buy is yours for ever.` })), el('div.wfoot', {}, own ? button('bigb.off', { text: 'YOURS' }, () => {}) : button('bigb' + (p.cash < e.price ? '.off' : ''), { text: 'BUY  ' + money(e.price) }, () => this.g.send('act', { do: 'event', id: e.id })))]
   }
 
   // Back to the hub: asked once, because a fight goes on without us.

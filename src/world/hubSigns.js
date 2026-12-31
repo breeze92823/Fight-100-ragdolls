@@ -62,6 +62,7 @@ const CELLS = {
   weapons: [4.4, 1.25, (x, w, h) => (words(x, 'WEAPONS', w / 2, h * 0.36, w * 0.95, h * 0.7, { lean: 0.1 }), words(x, 'PICK A WEAPON', w / 2, h * 0.86, w * 0.7, h * 0.23, { fill: '#cfe4ff' }))],
   spin: [3.9, 2.1, (x, w, h) => (words(x, 'DAILY', w / 2, h * 0.27, w * 0.96, h * 0.52, { fill: '#45f58d', stroke: INK, lean: 0.16, line: 0.14 }), words(x, 'SPIN', w / 2, h * 0.75, w * 0.96, h * 0.56, { fill: '#45f58d', stroke: INK, lean: 0.16, line: 0.14 }))],
   shop: [3.4, 1.35, (x, w, h) => words(x, 'SHOP', w / 2, h / 2, w * 0.95, h * 0.94, { fill: '#ff3d7a', stroke: INK, lean: 0.1, line: 0.16 })],
+  winter: [3.6, 0.72, (x, w, h) => words(x, 'WINTER BUNDLE', w / 2, h / 2, w * 0.95, h * 0.74, { fill: '#8fe0ff', stroke: INK })],
   packs: [2.6, 0.78, (x, w, h) => words(x, 'PACKS', w / 2, h / 2, w * 0.95, h * 0.86, { fill: '#ff7cf0', stroke: INK })],
   q: [0.85, 0.85, (x, w, h) => ((x.fillStyle = '#e06a12'), x.fillRect(0, 0, w, h), words(x, '?', w / 2, h / 2, w, h * 0.92, { fill: '#ffe04a', stroke: '#7a3300', line: 0.12 }))],
   week: [1.9, 0.62, (x, w, h) => (panel(x, w, h, '#ffc531'), words(x, 'WEEK NO. 1', w / 2, h / 2, w * 0.84, h * 0.5, { fill: '#ffd23d' }))],

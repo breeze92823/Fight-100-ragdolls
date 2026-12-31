@@ -13,6 +13,9 @@ test('the next step follows what the player can really do, one thing at a time',
   assert.equal(step().tile, 'play') // a new player only hears about PLAY
   p.stats.kos = 3
   p.run.normals = 87
+  p.keys = 1
+  assert.equal(step().to, 'crate')
+  p.keys = 0
   assert.deepEqual(step().open, ['star', 'daily'])
   act(p, { do: 'daily' }, now)
   p.gift.t = GIFT_AFTER
@@ -27,7 +30,7 @@ test('the next step follows what the player can really do, one thing at a time',
   assert.match(step().text.join(''), /97 LEFT/)
   p.run = newRun()
   step()
-  assert.deepEqual(ids, ['first', 'daily', 'gift', 'spin', 'buy-freezeray', 'on', 'new'])
+  assert.deepEqual(ids, ['first', 'key', 'daily', 'gift', 'spin', 'buy-freezeray', 'on', 'new'])
 })
 test('a badge shows only while there is something to collect', () => {
   const p = newProfile(now)
@@ -40,5 +43,5 @@ test('a badge shows only while there is something to collect', () => {
   assert.equal(badges(p, now).gift, true)
 })
 test('every place a hint leads to exists', () => {
-  for (const id of ['spin', 'weapons']) assert.ok(HUB_STANDS.some((s) => s.id === id && s.ring && s.open), id)
+  for (const id of ['spin', 'weapons', 'crate']) assert.ok(HUB_STANDS.some((s) => s.id === id && s.ring && s.open), id)
 })

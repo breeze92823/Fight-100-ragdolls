@@ -5,6 +5,7 @@
 // walls, and the colour round every stand, are baked into the vertices once.
 import { AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, RepeatWrapping, SRGBColorSpace, Color } from 'three'
 import { HUB_BAYS, HUB_H, HUB_PROPS, HUB_STANDS } from '../shared/hubLayout.js'
+import { eventNow } from '../shared/offers.js'
 import { COARSE_POINTER } from '../config.js'
 import { buildBoards, buildSigns } from './hubSigns.js'
 import * as ST from './hubStands.js'
@@ -103,7 +104,9 @@ export function* hubSteps(parent, layout) {
   place(ST.shopStand, x1 - W, 7, -H)
   place(ST.crateStand, -12.8, -10.2, 0.35)
   place(ST.showcaseFoot, 12.8, -10.2)
-  place(ST.mapStand, -6, 7.2, 2.15)
+  // An event has the stand while it runs, else the next map is announced there.
+  const event = eventNow(Date.now())
+  place(event ? ST.eventFoot : ST.mapStand, -6, 7.2, event ? 2.6 : 2.15)
   place(ST.packFoot, 6, 7.2)
   for (const s of HUB_STANDS) if (s.id.startsWith('b-')) place(ST.boardFrame, s.solid[0][0], z1 - W, PI)
   place(ST.statue, 0, 12.1, PI)
@@ -112,7 +115,7 @@ export function* hubSteps(parent, layout) {
   kits.forEach((k, i) => add(k.geometry('solid'), solidMaterial(), true, 'stands' + i))
   yield
   // Figures and goods that turn slowly
-  const turning = [[ST.brawler, -15.3, 0.4, -3.2, H, 0.35, 0], [ST.landlord, 12.8, 0.4, -10.2, -0.5, 0.3, 0], [ST.packShow, 6, 0, 7.2, 0, 0.6, 0.06]].map(([fn, x, y, z, a, speed, bob]) => {
+  const turning = [[ST.brawler, -15.3, 0.4, -3.2, H, 0.35, 0], [ST.landlord, 12.8, 0.4, -10.2, -0.5, 0.3, 0], [ST.packShow, 6, 0, 7.2, 0, 0.6, 0.06], ...(event ? [[ST.winterShow, -6, 0, 7.2, 2.6, 0.4, 0]] : [])].map(([fn, x, y, z, a, speed, bob]) => {
     const k = new Kit()
     fn(k)
     const m = add(k.geometry('solid'), solidMaterial(), true, 'turning')
@@ -122,6 +125,7 @@ export function* hubSteps(parent, layout) {
     return { m, y, a, speed, bob }
   })
   detail.low = false
+  let cls = 'brawler'
 
   // --- Signs and leaderboards -------------------------------------------------------------------------------------
   const dir = (a, d) => [Math.sin(a) * d, Math.cos(a) * d]
@@ -131,7 +135,7 @@ export function* hubSteps(parent, layout) {
       ...HUB_BAYS.map((b) => ['play', b.x, 4.66, z0 + 0.42, 0]),
       ['crate', -12.8, 2.75, -10.2, 0.35, 1, true], ['q', -12.8 + qx, 1.11, -10.2 + qz, 0.35, 0.86],
       ['showcase', 12.8, 3.5, -10.2, -0.35, 1, true], ['class', x0 + 0.36, 4, -3.2, H], ['weapons', x1 - 0.24, 3.98, -3.2, -H],
-      ['spin', x0 + 0.95, 3.95, 7, H], ['shop', x1 - 1.7, 3.75, 7, -H], ['map', -6 + mx, 1.62, 7.2 + mz, 2.15], ['packs', 6, 2.75, 7.2, -2.15, 1, true], ['week', 0, 0.58, 12.1 - 0.57, PI, 0.55],
+      ['spin', x0 + 0.95, 3.95, 7, H], ['shop', x1 - 1.7, 3.75, 7, -H], event ? ['winter', -6, 3.05, 7.2, 2.6, 1, true] : ['map', -6 + mx, 1.62, 7.2 + mz, 2.15], ['packs', 6, 2.75, 7.2, -2.15, 1, true], ['week', 0, 0.58, 12.1 - 0.57, PI, 0.55],
     ])
   root.add(signs)
   const boards = buildBoards(HUB_STANDS.filter((s) => s.id.startsWith('b-')).map((s) => ({ id: s.id.slice(2), x: s.solid[0][0], y: 1.95, z: z1 - 0.26, a: PI, w: 2.7, h: 3.36 })))
@@ -161,6 +165,19 @@ export function* hubSteps(parent, layout) {
     look: () => false,
     still: 19, // half the width the shadow map must cover: nothing here moves, so it is drawn once
     boards: boards.draw,
+    event,
+    // The figure on the class stand wears what the player chose.
+    setClass(id) {
+      if (id === cls) return
+      cls = id
+      const k = new Kit()
+      detail.low = COARSE_POINTER
+      ST.classFigure(k, id)
+      detail.low = false
+      const m = turning[0].m
+      m.geometry.dispose()
+      m.geometry = k.geometry('solid')
+    },
     // Doors: free and open ones are green, those being set up or closing are red
     setBays(list) {
       bays.forEach((q, i) => {

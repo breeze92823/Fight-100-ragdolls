@@ -83,7 +83,7 @@ test("the browser's prediction equals the stage's result", () => {
     S.tickN++
     copy.st = e.st
     const part = ['head', 'body', 'armR'][i % 3]
-    const r = resolveHit(copy, { k: 'f', mv: 'hard', part })
+    const r = resolveHit(copy, { k: 'f', mv: 'hard', part, cls: prof.cls })
     S.message('a', 'hit', { k: 'f', mv: 'hard', e: e.id, part, dx: -1, dz: 0 })
     applyHit(copy, r)
     const h = seen.filter((x) => x.e === e.id && x.k === 'f').at(-1)

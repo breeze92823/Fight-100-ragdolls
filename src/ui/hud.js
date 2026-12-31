@@ -3,6 +3,7 @@
 // labels are set once per frame from pools; no elements are created while fighting.
 import { Vector3 } from 'three'
 import { KNUCKLES_KOS, PLAYER, PRICES } from '../shared/balance.js'
+import { maxHp } from '../shared/classes.js'
 import { challenge, dailyReady, left, spinsNow, WEAPONS } from '../shared/economy.js'
 import { GIFT_AFTER } from '../shared/balance.js'
 import { OBJ } from '../shared/objects.js'
@@ -173,7 +174,7 @@ export class Hud {
   health(hp, instant, heal) {
     this.hpNow = hp
     if (instant) this.hpShown = hp
-    this.hpF.style.transform = `scaleX(${hp / PLAYER.hp})`
+    this.hpF.style.transform = `scaleX(${Math.min(1, hp / maxHp(this.p))})`
     this.hpEl.classList.toggle('low', hp < 60)
     if (heal) restart(this.hpEl, 'heal')
     this.hurtEl.style.setProperty('--low', hp <= 0 ? 1 : Math.max(0, 1 - hp / 75).toFixed(2))
@@ -228,7 +229,7 @@ export class Hud {
   }
   no(n) {
     if (n.why === 'full' && n.do !== 'power') return this.toast('No place left in this fight.'), this.act.no?.(n)
-    this.toast({ cash: 'Not enough Cash yet. Every knockout pays!', cooldown: `Still cooling down: ${Math.ceil(n.t ?? 0)} s`, later: 'Not ready yet. Come back later.', setup: 'Somebody is setting up here. Try another door.', bays: 'All doors are busy. You can still start alone.', far: 'Walk to the door to join.', locked: 'You have not unlocked this level yet.', gone: 'This fight is over.', unknown: 'That cannot be started.', out: 'Get back up first.', full: 'Your pockets are full.' }[n.why] ?? 'That does not work right now.')
+    this.toast({ cash: 'Not enough Cash yet. Every knockout pays!', cooldown: `Still cooling down: ${Math.ceil(n.t ?? 0)} s`, later: 'Not ready yet. Come back later.', setup: 'Somebody is setting up here. Try another door.', bays: 'All doors are busy. You can still start alone.', far: 'Walk to the door to join.', locked: 'You have not unlocked this level yet.', gone: 'This fight is over.', unknown: 'That cannot be started.', hub: 'You can change your class in the hub.', key: 'You need a key. Every second level gives one.', owned: 'You have this already.', over: 'This event is over.', event: 'This comes with the bundle of the event.', out: 'Get back up first.', full: 'Your pockets are full.' }[n.why] ?? 'That does not work right now.')
     this.act.no?.(n)
   }
   acted(a) {
@@ -315,7 +316,7 @@ export class Hud {
 
   // --- Every frame: labels that follow the world -------------------------------------------------------------------------
   update(dt, g, camera, W, H) {
-    if (Math.abs(this.hpShown - this.hpNow) > 0.2) (this.hpShown += (this.hpNow - this.hpShown) * Math.min(1, dt * 4)), (this.hpLag.style.transform = `scaleX(${this.hpShown / PLAYER.hp})`)
+    if (Math.abs(this.hpShown - this.hpNow) > 0.2) (this.hpShown += (this.hpNow - this.hpShown) * Math.min(1, dt * 4)), (this.hpLag.style.transform = `scaleX(${Math.min(1, this.hpShown / maxHp(this.p))})`)
     const put = (e, p, scale = 1) => {
       v.copy(p).project(camera)
       if (v.z > 1 || v.z < -1) return void off(e)

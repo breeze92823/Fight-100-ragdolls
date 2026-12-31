@@ -17,6 +17,8 @@ import { isFirstPerson, onModeChanged, setMode, toggleMode } from './modes.js'
 import { CEILING, footprint, GYM, RESTAURANT, wallBoxes } from './shared/layout.js'
 import { PRICES } from './shared/balance.js'
 import { left, WEAPONS } from './shared/economy.js'
+import { CLASSES } from './shared/classes.js'
+import { PACKS } from './shared/offers.js'
 import { bayAt, HUB, HUB_BAYS } from './shared/hubLayout.js'
 import { installTouch } from './touch.js'
 import { Door } from './ui/door.js'
@@ -148,6 +150,7 @@ const hud = new Hud({
   no: (n) => (arrived?.(), ['setup', 'full', 'locked', 'far'].includes(n.why) && n.do === 'bay' && windows.open_ === 'start' && windows.close(), windows.isOpen && n.why === 'cash' && windows.refresh()),
   play: () => play(),
   now: () => session.send('now'),
+  keys: () => windows.open('keys'),
   quit: () => session.send('quit'),
   leave: () => windows.open('leave'),
 })
@@ -156,9 +159,10 @@ function claim() {
   act({ do: game.profile.knuckles ? 'swap' : 'knuckles' })
 }
 function acted(a) {
-  const say2 = { weapon: a.id && `${WEAPONS[a.id]?.name} ready. Press 1!`, power: 'Power-up bought!', knuckles: 'Brass Knuckles on!', recharge: 'Good as new!', gift: a.got?.weapon ? 'You got the GIANT HAMMER!' : 'Gift: $500 and a power-up!' }[a.do]
+  const say2 = { weapon: a.id && `${WEAPONS[a.id]?.name} ready. Press 1!`, power: 'Power-up bought!', knuckles: 'Brass Knuckles on!', recharge: 'Good as new!', class: `You are now: ${CLASSES[a.id]?.name}`, key: 'A key! Open the crate.', keycash: 'Key changed into Cash.', pack: `${PACKS[a.id]?.name} is yours!`, event: 'The bundle is yours for ever!', gift: a.got?.weapon ? 'You got the GIANT HAMMER!' : 'Gift: $500 and a power-up!' }[a.do]
   if (say2) hud.toast(say2)
   if (a.do === 'spin') windows.spun(a.got)
+  else if (a.do === 'crate') windows.won(a.got.cls)
   else if (a.do === 'daily') hud.toast('Daily reward taken!')
   if (a.do === 'weapon' && game.me.hold === -1) game.hands.hold(a.id)
 }
@@ -219,6 +223,7 @@ const windows = new Windows(game, {
     beginning = false
   },
   onClose: (was) => {
+    if (was === 'crate' || was === 'keys') windows.prize = null
     // Closed without a choice: the door is free for others.
     if (was === 'start' && !beginning && !traveling) session.send('quit')
     game.locked = false
@@ -332,10 +337,11 @@ function play(bay) {
 }
 function useRing() {
   const r = game.aimed?.ring
-  if (!r?.open || windows.isOpen || traveling) return
+  const open = r?.id === 'event' ? view.house.event && ['event', ''] : r?.open
+  if (!open || windows.isOpen || traveling) return
   hud.hub.used('use')
-  if (r.open[1]) windows.tab = r.open[1]
-  windows.open(r.open[0])
+  if (open[1]) windows.tab = open[1]
+  windows.open(open[0])
 }
 window.addEventListener('keydown', (e) => {
   if (e.repeat || e.ctrlKey || e.metaKey || !{ KeyB: 1, KeyN: 1, KeyG: 1, KeyH: 1 }[e.code] || traveling) return

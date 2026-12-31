@@ -86,6 +86,16 @@ function spot(k, x, y, z, color) {
   k.lathe([[0.17, 0], [0.06, 0.14], [0, 0.15]], color, { x, y: y + 0.06, z: z + 0.34, rx: -0.5, seg: 12, ...S })
   k.ball(0.08, '#fff6cf', { x, y: y + 0.07, z: z + 0.36, seg: 8, glow: 1 })
 }
+// The figure on the class stand: one body, dressed for the class
+const DRESS = {
+  waiter: { shirt: '#f6f4ef', sleeve: '#f6f4ef', pants: '#20242e', gear: [['vest', '#2a2f3c'], ['bowtie', '#ffffff'], ['beret', '#2a2f3c']], pose: { armR: [-1.5, 0, -0.3], foreR: [-0.9, 0, 0], armL: [0.2, 0, 0.2] }, handR: (k) => k.stamp(model('tray').solid, { y: -0.05, rx: 1.4 }) },
+  chef: { shirt: '#ffffff', sleeve: '#ffffff', pants: '#5b6b8a', gear: [['apron', '#e0262b'], ['chefhat', '#ffffff'], ['tache', '#5b3420']], pose: { armR: [-1.9, 0, -0.4], foreR: [-0.7, 0, 0], armL: [-0.3, 0, 0.5], foreL: [-1.2, 0, 0] }, handR: (k) => k.stamp(model('pan').solid, { y: -0.1, rx: 2.6 }) },
+  pitcher: { shirt: '#2f7bff', sleeve: '#ffffff', pants: '#e9edf5', gear: [['cap', '#2f7bff']], pose: { armR: [-2.7, 0, -0.5], foreR: [-0.9, 0, 0], armL: [-1.1, 0, 0.3], foreL: [-0.8, 0, 0], legL: [-0.6, 0, 0], shinL: [0.8, 0, 0] }, handR: (k) => k.ball(0.09, '#ffffff', { y: -0.08, seg: 12 }) },
+  bouncer: { s: 1.16, skin: '#c98e66', shirt: '#20242e', sleeve: '#20242e', pants: '#2a2f3c', gear: [['jacket', '#20242e'], ['shades', '#ffffff'], ['tie', '#e0262b']], pose: { armL: [-0.9, 0, 0.5], foreL: [-1.7, 0.7, 0], armR: [-0.9, 0, -0.5], foreR: [-1.7, -0.7, 0] } },
+  rocker: { shirt: '#20242e', sleeve: '#f0c096', pants: '#3b2a5c', gear: [['vest', '#c8372d'], ['mohawk', '#e0262b'], ['chain', '#ffffff']], pose: { armL: [-0.9, 0, 0.6], foreL: [-1.2, 0.4, 0], armR: [-0.7, 0, -0.3], foreR: [-1.5, -0.4, 0], head: [0.15, 0, 0.1], torso: [-0.1, 0, 0] }, torso: (k) => k.stamp(model('guitar').solid, { x: -0.25, y: 0.02, z: 0.3, rz: -1.1, s: 0.85 }) },
+  dentist: { shirt: '#dff1ff', sleeve: '#dff1ff', pants: '#8fb4c9', gear: [['short', '#d8dce2'], ['glasses', '#ffffff']], glove: '#8fdcff', pose: { armR: [-1.6, 0, -0.3], foreR: [-0.9, 0, 0], armL: [-0.4, 0, 0.3], foreL: [-1.3, 0, 0] }, handR: (k) => k.stamp(model('plunger').solid, { s: 0.6, y: 0.1, rx: PI }) },
+}
+export const classFigure = (k, id) => (id === 'landlord' ? landlord(k, 1.05) : DRESS[id] ? figure(k, { s: 1.05, ...DRESS[id] }) : brawler(k))
 export const brawler = (k) =>
   figure(k, {
     s: 1.05, shirt: '#f0702a', sleeve: '#f0c096', pants: '#2f3440', boots: '#2f3440', glove: '#c8372d', gear: [['short', '#5b3420']], face: 'stern',
@@ -234,11 +244,11 @@ export const crateSign = [0, 0.3 + 0.81, 0.86] // where the "?" sits, in the cra
 export function showcaseFoot(k) {
   disc(k, 1.02, 0.4, '#45f58d')
 }
-export function landlord(k) {
+export function landlord(k, s = 1.22) {
   const G = '#1f5f3c'
   const D = '#123a26'
   figure(k, {
-    s: 1.22, skin: '#cfd8c4', shirt: G, sleeve: G, pants: '#20242e', boots: '#15171d', glove: '#f3f0e6', face: 'stern',
+    s, skin: '#cfd8c4', shirt: G, sleeve: G, pants: '#20242e', boots: '#15171d', glove: '#f3f0e6', face: 'stern',
     gear: [['jacket', G], ['tache', '#d8dce2'], ['bowtie', '#ffffff']],
     pose: { armL: [-0.25, 0, 0.5], foreL: [-1.5, 0.5, 0], armR: [-2.2, 0, -0.5], foreR: [-0.45, 0, 0], torso: [-0.06, 0.12, 0], head: [0.05, -0.1, 0], legL: [0, 0, 0.1], legR: [0, 0, -0.1] },
     head: () => {
@@ -275,6 +285,18 @@ export function packShow(k) {
   k.stamp(g, { y: 1.55, center: true, s: 1.05, rz: -0.6 })
   for (let i = 0; i < 3; i++) k.at(Math.sin(i * 2.09 + 0.6) * 0.62, 1.05 + (i % 2) * 0.35, Math.cos(i * 2.09 + 0.6) * 0.62, i * 2.09 + 0.6, () => key(k, 0.62), 1, 0, 0.25 - i * 0.2)
 }
+// Winter: somebody in a red coat with a sack, presents and a striped cane
+export const eventFoot = (k) => {
+  disc(k, 1.06, 0.34, '#ff5a5a', '#f4f8ff')
+  for (const [x, z, s, r] of [[-0.66, 0.25, 0.95, 0.3], [0.62, 0.4, 0.8, -0.4], [0.7, -0.3, 1.05, 0.2]]) k.stamp(model('present').solid, { x, y: 0.34, z, s, ry: r })
+}
+export const winterShow = (k) =>
+  figure(k, {
+    y: 0.34, s: 1.1, shirt: '#d8242c', sleeve: '#d8242c', pants: '#d8242c', boots: '#20242e', glove: '#dff1ff', gear: [['santa', undefined], ['beard', '#ffffff']],
+    pose: { armR: [-2.6, 0, -0.35], foreR: [-0.4, 0, 0], armL: [-0.5, 0, 0.35], foreL: [-1.2, 0, 0] },
+    torso: () => (k.cyl(0.235, 0.235, 0.07, '#20242e', { y: 0.05, s: [1.08, 1, 0.8], seg: 16 }), k.box(0.1, 0.08, 0.03, GOLD, { y: 0.05, z: 0.19, r: 0.01, ...M }), k.ball(0.34, '#8f5a30', { y: 0.2, z: -0.36, s: [1, 1.15, 0.85], seg: 12 })),
+    handL: () => { for (let i = 0; i < 8; i++) k.cyl(0.035, 0.035, 0.1, i % 2 ? '#e0262b' : '#ffffff', { y: 0.3 - i * 0.1, seg: 9, ...S }); k.ring(0.09, 0.035, '#e0262b', { x: 0.09, y: 0.36, arc: PI, seg: 10, ...S }) },
+  })
 export function mapStand(k) {
   for (const e of [-1, 1]) k.box(0.16, 0.7, 0.16, DARK, { x: e * 1.05, y: 0.35, r: 0.02 }), k.box(0.2, 0.07, 1, DARK, { x: e * 1.05, y: 0.035, r: 0.02 })
   k.box(3.16, 2.0, 0.16, '#35d6ff', { y: 1.62, r: 0.05, glow: 0.35 })
