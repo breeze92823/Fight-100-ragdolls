@@ -7,12 +7,13 @@ import { left } from '../shared/economy.js'
 import { EFFECTS, OBJ } from '../shared/objects.js'
 import * as audio from '../audio/audio.js'
 import { camKick, camShake, camZoom, getPitch, getYaw, nudge } from '../camera.js'
-import { TOUCH } from '../config.js'
+import { CAMERA, TOUCH } from '../config.js'
 import { J } from '../dolls/parts.js'
 import { PART_J } from '../dolls/doll.js'
 import { segmentClear } from '../engine/physics.js'
 import { inputState } from '../input.js'
 import { leap, player } from '../player.js'
+import { aimScore, covers, drift, turnsAway } from './aim.js'
 import { HITS } from './things.js'
 
 const eye = new Vector3()
@@ -46,6 +47,8 @@ export class Combat {
     this.gunT = 0
     this.moves = 0
     this.whiff = 0
+    this.turnX = this.turnY = 0 // what the finger turned lately
+    this.freeT = 0 // until when the finger alone aims
   }
   get held() {
     const me = this.g.me
@@ -380,33 +383,46 @@ export class Combat {
     g.things.throwIt(thing, from, vel, flat ? { x: 0, y: 26, z: 0 } : { x: dir.z * 10 + Math.random() * 3, y: Math.random() * 5, z: -dir.x * 10 }, { mine: true, q: flat ? undefined : g.camera.quaternion })
     g.send('throw', { x: from.x, y: from.y, z: from.z, vx: vel.x, vy: vel.y, vz: vel.z })
   }
-  // The body centre of the doll closest to the crosshair within `cone`, or null
-  aimHelp(cone, reach) {
+  // The body centre of the doll the player means (see aim.js), or null. tall: any height from the knees
+  // to the head counts as on them, and the point at the height of the crosshair is returned.
+  aimHelp(cone, reach, tall) {
     let best = null
-    let bs = cone
+    let bs = Infinity
     for (const d of this.g.dolls.values()) {
       if (d.st === 'ko' || !d.show || d.mode !== 'anim') continue
       const c = d.center(p2)
       c.y += 0.18
+      if (tall) {
+        const ray = eye.y + (dir.y / Math.max(0.2, Math.hypot(dir.x, dir.z))) * Math.hypot(c.x - eye.x, c.z - eye.z)
+        c.y = Math.max(c.y - 0.6 * d.scale, Math.min(c.y + 0.45 * d.scale, ray))
+      }
       v.copy(c).sub(eye)
       const l = v.length()
       if (l > reach || l < 0.6) continue
       const a = Math.acos(Math.max(-1, Math.min(1, v.dot(dir) / l)))
-      if (a < bs + 0.3 / l && segmentClear(eye.x, eye.y, eye.z, c.x, c.y, c.z) > 0.93 && a - 0.3 / l < bs) (bs = a), (best = c.clone())
+      const s = aimScore(a, l, cone)
+      if (s < bs && segmentClear(eye.x, eye.y, eye.z, c.x, c.y, c.z) > 0.93) (bs = s), (best = c.clone())
     }
     return best
   }
-  // Touch: the view turns gently towards an enemy who is nearly in the middle.
+  // Touch: while hitting, the view turns gently towards an enemy who is nearly in the middle. Never when
+  // just looking round, and not for a moment after the finger turned away from them.
   assist(dt) {
     if (inputState.device !== 'touch' || this.g.locked) return
+    this.turnX = drift(this.turnX, -inputState.look.dx * CAMERA.lookSensitivity, dt)
+    this.turnY = drift(this.turnY, inputState.look.dy * CAMERA.lookSensitivity, dt)
+    if (!this.attack && this.t >= this.busy) return
     this.look()
-    const t = this.aimHelp(TOUCH.aimAssist, 4.2)
+    const t = this.aimHelp(TOUCH.aimAssist, 4.2, true)
     if (!t) return
     v.copy(t).sub(eye)
     const wy = Math.atan2(-v.x, -v.z) - getYaw()
     const dy = Math.atan2(Math.sin(wy), Math.cos(wy))
     const dp = -Math.atan2(v.y, Math.hypot(v.x, v.z)) - getPitch()
-    const k = TOUCH.aimPull * dt * (this.attack || this.t < this.busy ? 1.6 : 0.5)
+    if (turnsAway(this.turnX, dy) || turnsAway(this.turnY, dp)) this.freeT = this.t + TOUCH.aimFree
+    // Already on them: head or body is the player's choice.
+    if (this.t < this.freeT || covers(Math.acos(Math.max(-1, Math.min(1, v.dot(dir) / v.length()))), v.length())) return
+    const k = TOUCH.aimPull * dt
     nudge(Math.max(-k, Math.min(k, dy * 6 * dt)), Math.max(-k, Math.min(k, dp * 3 * dt)))
   }
 

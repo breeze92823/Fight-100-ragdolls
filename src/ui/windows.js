@@ -3,7 +3,7 @@
 import { LEVELS, PRICES } from '../shared/balance.js'
 import { COSMETICS, DAILY, dailyChallenges, dailyReady, DAY, left, POWERUPS, unlocked, spinsNow, WEAPONS, WEDGES } from '../shared/economy.js'
 import { OBJ, SETS, setItems } from '../shared/objects.js'
-import { ui } from '../audio/audio.js'
+import { ownVolume, pick, setOwnVolume, ui } from '../audio/audio.js'
 import { button, el, ICON, money, time } from './dom.js'
 import { CLASSES, crateOdds, KEY_CASH, KEY_PRICE, levelOf } from '../shared/classes.js'
 import { eventNow, PACKS } from '../shared/offers.js'
@@ -28,7 +28,7 @@ export class Windows {
     return this.g.profile
   }
   open(id, arg) {
-    const make = { shop: this.shop, book: this.book, star: this.rewards, results: this.results, leave: this.leave, classes: this.classes, crate: this.crate, keys: this.crate, packs: this.packs, event: this.event, start: () => this.starter.view(), settings: this.shop }[id]
+    const make = { shop: this.shop, book: this.book, star: this.rewards, results: this.results, leave: this.leave, classes: this.classes, crate: this.crate, keys: this.crate, packs: this.packs, event: this.event, start: () => this.starter.view(), settings: this.shop, sound: this.sound }[id]
     if (!make || !this.p) return
     const again = this.open_ === id
     if (id === 'start' && !again) this.starter.reset()
@@ -47,7 +47,7 @@ export class Windows {
     if (b) b.scrollTop = scroll
   }
   refresh() {
-    if (this.open_ && this.open_ !== 'results') this.open(this.open_)
+    if (this.open_ && this.open_ !== 'results' && this.open_ !== 'sound') this.open(this.open_)
   }
   close() {
     if (!this.open_) return
@@ -262,6 +262,38 @@ export class Windows {
     const end = new Date(e.end - 1).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' })
     const KIND = { hat: 'Hat', gloves: 'Gloves', goo: 'Goo colour', koFx: 'Knockout effect' }
     return [this.head(e.name.toUpperCase(), EVENT_ART[e.id]), el('div.wbody', {}, e.items.map(([k, id]) => el('div.item', {}, el('span.big.dot', { style: { background: /^#/.test(COSMETICS[k][id].v) ? COSMETICS[k][id].v : '#3b4664' }, text: { hat: '🎅', koFx: '❄' }[k] ?? '' }), el('div.it', {}, el('b', { text: COSMETICS[k][id].name }), el('p', { text: KIND[k] })))), el('p.note', { text: `On sale until ${end}. What you buy is yours for ever.` })), el('div.wfoot', {}, own ? button('bigb.off', { text: 'YOURS' }, () => {}) : button('bigb' + (p.cash < e.price ? '.off' : ''), { text: 'BUY  ' + money(e.price) }, () => this.g.send('act', { do: 'event', id: e.id })))]
+  }
+
+  // Two sliders, heard at once. Never rebuilt while open (refresh), or a drag would break off.
+  sound() {
+    const head = this.head('SOUND', ICON.sound)
+    head.querySelector('.wcash').remove()
+    const row = (kind, name) => {
+      const range = el('input', { title: name + ' volume' })
+      Object.assign(range, { type: 'range', min: 0, max: 100, step: 5 })
+      const n = el('b.vn')
+      let before = ownVolume(kind) || 0.6 // what the speaker button brings back
+      const show = () => {
+        const k = Math.round(ownVolume(kind) * 100)
+        range.value = k
+        range.style.setProperty('--k', k + '%')
+        n.textContent = k + '%'
+        mute.innerHTML = k ? ICON.sound : ICON.silent
+        mute.setAttribute('aria-label', (k ? 'Mute ' : 'Unmute ') + name.toLowerCase())
+      }
+      const set = (k) => (setOwnVolume(kind, k), show())
+      const mute = button('vmute', {}, () => {
+        const k = ownVolume(kind)
+        if (k) before = k
+        set(k ? 0 : before)
+      })
+      range.addEventListener('input', () => set(range.value / 100))
+      // An example of how loud a hit is now
+      if (kind === 'sfx') range.addEventListener('change', () => pick('punch', 4, { gain: 0.8 }))
+      show()
+      return el('div.item.vol', {}, mute, el('div.it', {}, el('div.vt', {}, el('b', { text: name }), n), range))
+    }
+    return [head, el('div.wbody', {}, row('music', 'Music'), row('sfx', 'Sound effects'))]
   }
 
   // Back to the hub: asked once, because a fight goes on without us.

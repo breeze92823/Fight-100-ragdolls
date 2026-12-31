@@ -93,8 +93,9 @@ export const TOUCH = {
   sprintAt: 0.92, // joystick pushed this far = sprint
   lookScale: 1.9, // touch drag pixels -> look, relative to a mouse pixel
   pinchPixelsPerNotch: 30,
-  aimAssist: 0.32, // rad: how far from the crosshair a gentle pull starts
+  aimAssist: 0.32, // rad: how far from the crosshair a gentle pull starts while hitting
   aimPull: 2.6, // rad/s at most
+  aimFree: 0.8, // s without any pull after the finger turned away
 }
 
 // --- Bloxity settings this game listens for (registering makes the control appear) -----------

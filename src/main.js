@@ -12,7 +12,7 @@ import { Game } from './game/game.js'
 import { Guide } from './game/guide.js'
 import { Net } from './game/net.js'
 import { Session } from './game/session.js'
-import { action, allowLock, clearInput, install as installInput, inputState, onAction, releaseLock, requestLock } from './input.js'
+import { action, clearInput, install as installInput, inputState, onAction, releaseLock, requestLock, setHubLock } from './input.js'
 import { isFirstPerson, onModeChanged, setMode, toggleMode } from './modes.js'
 import { CEILING, footprint, GYM, RESTAURANT, wallBoxes } from './shared/layout.js'
 import { PRICES } from './shared/balance.js'
@@ -72,7 +72,7 @@ function enterPlace(id) {
     solids[id] ??= buildColliders(L)
     for (const k in solids) for (const c of solids[k]) c.setEnabled(k === id)
     clearInput()
-    allowLock(!hub)
+    setHubLock(hub)
     if (hub) releaseLock()
     document.body.classList.toggle('hub', hub)
     hud.hub.show(hub)
@@ -198,6 +198,7 @@ const windows = new Windows(game, {
   videos,
   onOpen: (id) => {
     if (id === 'shop') videos.fresh(), hud.hub.looked()
+    if (id === 'sound') hud.hintUsed('sound'), hud.hub.used('sound')
     game.locked = true
     player.frozen = true
     clearInput()
@@ -333,9 +334,9 @@ function useRing() {
   windows.open(open[0])
 }
 window.addEventListener('keydown', (e) => {
-  if (e.repeat || e.ctrlKey || e.metaKey || !{ KeyB: 1, KeyN: 1, KeyG: 1, KeyH: 1 }[e.code] || traveling) return
+  if (e.repeat || e.ctrlKey || e.metaKey || !{ KeyB: 1, KeyN: 1, KeyG: 1, KeyH: 1, KeyM: 1 }[e.code] || traveling) return
   if (e.code === 'KeyH') return game.peace || game.me.st !== 'play' || gym ? undefined : windows.open_ === 'leave' ? windows.close() : !windows.isOpen && windows.open('leave')
-  const id = { KeyB: 'shop', KeyN: 'book', KeyG: 'star' }[e.code]
+  const id = { KeyB: 'shop', KeyN: 'book', KeyG: 'star', KeyM: 'sound' }[e.code]
   windows.open_ === id ? windows.close() : !windows.isOpen && windows.open(id)
 })
 onModeChanged((m) => {

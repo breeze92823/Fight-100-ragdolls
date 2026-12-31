@@ -1490,7 +1490,7 @@ export class Game {
     const t = this.me.holdE ? null : this.things.aim(eye, dir, 2.9)
     // Doors and machines: first when both hands are full, else after what lies in front of us
     const op = this.traps.aim(eye, dir)
-    if (op && (this.me.holdE || (!op.door && this.traps.vessel()) || op.s < 0.1 || (!t && !best))) {
+    if (op && (this.me.holdE || (!op.door && this.traps.vessel()) || op.s < 0.1 || (!t && (!best || op.s < bs)))) {
       this.aimed = op
       return this.hud.prompt({ thing: op.thing, text: op.text })
     }

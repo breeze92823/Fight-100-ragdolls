@@ -15,7 +15,8 @@ const listeners = new Set()
 const touch = { x: 0, z: 0, sprint: false }
 let canvas = null
 let freeMouse = false
-let lockable = true
+let inHub = false
+let unlockedAt = -Infinity
 let enabled = () => true
 
 export const onAction = (fn) => void listeners.add(fn)
@@ -23,10 +24,11 @@ export function action(name, down = true) {
   for (const fn of listeners) fn(name, down)
 }
 export const isLocked = () => !!canvas && document.pointerLockElement === canvas
-// In the hub the mouse stays free for the buttons: dragging turns the view.
-export const allowLock = (on) => (lockable = on)
+// In the hub only a click locks the mouse (it stays free for the buttons until then), and the Escape
+// that frees it does not also open Bloxity's menu. A fight is first person and locks by itself.
+export const setHubLock = (hub) => (inHub = hub)
 export function requestLock() {
-  if (!canvas || !lockable || !enabled() || isLocked() || freeMouse || inputState.device === 'touch') return
+  if (!canvas || !enabled() || isLocked() || freeMouse || inputState.device === 'touch') return
   try {
     const r = canvas.requestPointerLock?.()
     if (r instanceof Promise) r.catch(() => {})
@@ -65,14 +67,24 @@ export function install(showMenu, canvasEl, canPlay) {
   canvas = canvasEl
   enabled = canPlay
   let dragging = false
+  let relock = false // Tab gives the lock back
   // The browser grants the lock a little later: a window may have opened in the meantime.
-  document.addEventListener('pointerlockchange', () => (!enabled() || !lockable || freeMouse) && releaseLock())
+  document.addEventListener('pointerlockchange', () => {
+    if (!isLocked()) unlockedAt = performance.now()
+    else if (!enabled() || freeMouse) releaseLock()
+  })
   window.addEventListener('keydown', (e) => {
-    if (e.target instanceof HTMLInputElement || e.ctrlKey || e.metaKey || e.altKey) return
+    // A slider needs the keyboard only for itself; Escape still closes its window.
+    if ((e.target instanceof HTMLInputElement && !(e.target.type === 'range' && e.code === 'Escape')) || e.ctrlKey || e.metaKey || e.altKey) return
     if (e.code === 'Space' || e.code === 'Tab' || e.code.startsWith('Arrow')) e.preventDefault()
     if (e.repeat) return
-    if (e.code === 'Escape') return showMenu()
+    if (e.code === 'Escape') {
+      // Most browsers keep this key to themselves while locked; some pass it on just after unlocking.
+      if (inHub && (isLocked() || performance.now() - unlockedAt < 300)) return releaseLock()
+      return showMenu()
+    }
     if (e.code === 'Tab') {
+      relock = !inHub || isLocked()
       freeMouse = true
       releaseLock()
       return action('mouse', true)
@@ -87,7 +99,7 @@ export function install(showMenu, canvasEl, canPlay) {
     if (e.code === 'Tab') {
       freeMouse = false
       action('mouse', false)
-      if (enabled()) requestLock()
+      if (relock) requestLock()
     }
     held.delete(e.code)
     recompute()

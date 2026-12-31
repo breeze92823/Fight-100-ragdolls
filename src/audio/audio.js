@@ -9,8 +9,20 @@ let ctx = null
 let master = null
 let limiter = null
 let duckG = null
+let sfxG = null // everything but the music
 const groups = {}
-const vol = { master: 0.8, music: 0.7 }
+const vol = { master: 0.8, music: 0.7 } // from Bloxity's settings
+// The player's own sliders (0..1), on top of those. Music starts well below the hits.
+const STORE = 'f100-sound'
+const own = { music: 0.6, sfx: 1 }
+try {
+  const s = JSON.parse(localStorage.getItem(STORE)) ?? {}
+  for (const k in own) if (s[k] >= 0 && s[k] <= 1) own[k] = s[k]
+} catch {
+  // No storage.
+}
+const curve = (k) => k * k // half way sounds about half as loud
+const musicGain = () => LEVEL.music * vol.music * curve(own.music)
 const buffers = new Map()
 const active = []
 const recent = new Map()
@@ -55,19 +67,37 @@ function unlock() {
   master.connect(limiter).connect(ctx.destination)
   duckG = ctx.createGain()
   duckG.connect(master)
+  sfxG = ctx.createGain()
+  sfxG.gain.value = curve(own.sfx)
+  sfxG.connect(master)
   for (const g in LEVEL) {
     groups[g] = ctx.createGain()
-    groups[g].gain.value = LEVEL[g] * (g === 'music' ? vol.music : 1)
-    groups[g].connect(g === 'music' ? duckG : master)
+    groups[g].gain.value = g === 'music' ? musicGain() : LEVEL[g]
+    groups[g].connect(g === 'music' ? duckG : sfxG)
   }
   if (pauses.size) ctx.suspend()
   startMusic()
 }
 export function setVolumes(v) {
   Object.assign(vol, v)
+  applyVolumes()
+}
+function applyVolumes() {
   if (!ctx) return
   master.gain.setTargetAtTime(vol.master, ctx.currentTime, 0.03)
-  groups.music.gain.setTargetAtTime(LEVEL.music * vol.music, ctx.currentTime, 0.03)
+  groups.music.gain.setTargetAtTime(musicGain(), ctx.currentTime, 0.03)
+  sfxG.gain.setTargetAtTime(curve(own.sfx), ctx.currentTime, 0.03)
+}
+// kind: music | sfx, k: 0..1
+export const ownVolume = (kind) => own[kind]
+export function setOwnVolume(kind, k) {
+  own[kind] = Math.max(0, Math.min(1, k))
+  applyVolumes()
+  try {
+    localStorage.setItem(STORE, JSON.stringify(own))
+  } catch {
+    // No storage.
+  }
 }
 // Reasons for silence: hidden tab, ad break.
 export function setPaused(why, on) {

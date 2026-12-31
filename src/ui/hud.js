@@ -14,7 +14,7 @@ import { HubHud } from './hubhud.js'
 
 const v = new Vector3()
 const key = (k) => el('b.key', { text: k })
-const HINTS = [['punch', 'Punch', 'CLICK'], ['hard', 'Hard hit', 'HOLD CLICK'], ['block', 'Block', 'RIGHT CLICK'], ['grab', 'Grab', 'E'], ['throw', 'Throw', 'F'], ['jump', 'Jump', 'SPACE'], ['mouse', 'Mouse', 'HOLD TAB']]
+const HINTS = [['punch', 'Punch', 'CLICK'], ['hard', 'Hard hit', 'HOLD CLICK'], ['block', 'Block', 'RIGHT CLICK'], ['grab', 'Grab', 'E'], ['throw', 'Throw', 'F'], ['jump', 'Jump', 'SPACE'], ['mouse', 'Mouse', 'HOLD TAB'], ['sound', 'Sound', 'M']]
 
 export class Hud {
   constructor(actions) {
@@ -28,7 +28,7 @@ export class Hud {
     this.cardImg = el('img', {})
     this.cardImg.alt = ''
     this.card.append(this.cardImg, el('div.cbody', {}, (this.cardT = el('b.ct')), el('span.cn', {}, (this.cardN = el('em')), (this.cardU = el('small'))), el('div.cbar', {}, (this.cardF = el('i')))), (this.cardBtn = el('span.cget', {}, el('b.key', { text: 'C' }), (this.cardP = el('span')))))
-    this.tools = el('div.tools', {}, ...[['shop', 'Shop'], ['book', 'Object book'], ['star', 'Rewards']].map(([i, t]) => button('tool.t-' + i, { html: ICON[i], title: t }, () => actions.open(i))))
+    this.tools = el('div.tools', {}, ...[['shop', 'Shop'], ['book', 'Object book'], ['star', 'Rewards'], ['sound', 'Sound']].map(([i, t]) => button('tool.t-' + i, { html: ICON[i], title: t }, () => actions.open(i))))
     this.cashEl = el('div.cash', {}, (this.cashN = el('b', { text: '$0' })), (this.cashUp = el('i')))
     this.leaveB = button('tool.leave', { html: ICON.door, title: 'Back to the hub' }, () => actions.leave())
     this.tools.append(this.leaveB)

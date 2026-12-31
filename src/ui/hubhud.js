@@ -12,7 +12,7 @@ import { button, el, ICON, money, time } from './dom.js'
 import { badges, nextStep } from './nextstep.js'
 
 const v = new Vector3()
-const KEYS = [['move', 'Move', 'W A S D'], ['look', 'Look', 'DRAG'], ['use', 'Use', 'E'], ['jump', 'Jump', 'SPACE']]
+const KEYS = [['move', 'Move', 'W A S D'], ['look', 'Look', 'CLICK'], ['use', 'Use', 'E'], ['jump', 'Jump', 'SPACE'], ['sound', 'Sound', 'M']]
 
 export class HubHud {
   // hud: the fight's HUD, whose goal card is shared. actions: { open(id, tab), play(), gift(), keys() }
@@ -26,6 +26,7 @@ export class HubHud {
     this.keysB = button('chip.c-keys', { title: 'Keys', html: ICON.key }, () => actions.keys?.())
     this.keysB.append((this.keysN = el('b', { text: '0' })), el('i', { text: '+' }))
     this.level = el('div.chip.c-level', {}, (this.levelN = el('b', { text: 'LVL 1' })), el('div.lbar', {}, (this.levelF = el('i'))))
+    this.sound = button('chip.c-sound', { title: 'Sound', html: ICON.sound }, () => actions.open('sound'))
     this.showKeys(null)
     this.showLevel(null)
     const tile = (id, name, icon, fn) => {
@@ -42,7 +43,7 @@ export class HubHud {
       book: tile('book', 'BOOK', ICON.book, () => actions.open('book')),
     }
     this.goal = el('div.hgoal')
-    this.right = el('div.hright', {}, el('div.chips', {}, this.cash, this.keysB, this.level), el('div.tiles', {}, Object.values(this.tiles)), this.goal)
+    this.right = el('div.hright', {}, el('div.chips', {}, this.cash, this.keysB, this.level, this.sound), el('div.tiles', {}, Object.values(this.tiles)), this.goal)
     this.play = button('play', { text: 'PLAY' }, () => actions.play())
     this.classes = button('side.s-classes', { title: 'Classes' }, () => actions.open('classes'))
     this.classes.append((this.classPic = el('span.perch', { html: ICON.brawler })), el('b', { text: 'CLASSES' }))
