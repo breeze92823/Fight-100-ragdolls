@@ -4,7 +4,7 @@
 import { Vector3 } from 'three'
 import { GIFT_AFTER } from '../shared/balance.js'
 import { HUB_BAYS, HUB_STANDS } from '../shared/hubLayout.js'
-import { ROOM } from '../shared/balance.js'
+import { LEVELS } from '../shared/balance.js'
 import { button, el, ICON, money, time } from './dom.js'
 import { badges, nextStep } from './nextstep.js'
 
@@ -52,7 +52,10 @@ export class HubHud {
     this.edge = el('div.edge', { html: ICON.arrow })
     this.keys = el('div.hkeys', {}, KEYS.map(([id, t, k]) => el('p.h-hub-' + id, {}, el('span', { text: t }), el('b.key', { text: k }))))
     this.bayTags = HUB_BAYS.map(() => el('div.bayl', {}, el('b')))
-    this.root = el('div.hubhud', {}, this.right, this.edge, this.hint, this.bar, this.keys)
+    // At an open door: how long until it starts, who is there
+    this.nowB = button('bigb.go', { text: 'START NOW' }, () => actions.now())
+    this.wait = el('div.wait', {}, (this.waitT = el('b')), (this.waitN = el('span')), el('div.wb', {}, this.nowB, button('bigb.stay', { text: 'LEAVE' }, () => actions.quit())))
+    this.root = el('div.hubhud', {}, this.right, this.edge, this.hint, this.bar, this.wait, this.keys)
     hud.root.append(this.root)
     hud.world.append(...this.bayTags)
   }
@@ -93,7 +96,7 @@ export class HubHud {
   // Where the arrow leads: a stand's ring, or the nearest door with room
   target(g) {
     const to = this.step?.to
-    if (!to) return null
+    if (!to || this.isWaiting) return null
     if (to !== 'bays') {
       const r = HUB_STANDS.find((s) => s.id === to)?.ring
       return r ? { x: r[0], z: r[1], r: r[2] } : null
@@ -103,19 +106,35 @@ export class HubHud {
     const p = g.me3
     for (const b of HUB_BAYS) {
       const l = Math.hypot(b.x - p.x, b.z - p.z)
-      if ((g.bays[b.i] ?? 0) < ROOM.fight && l < d) (d = l), (best = b)
+      if (['free', 'open'].includes(g.board.b[b.i]?.st ?? 'free') && l < d) (d = l), (best = b)
     }
     return best && { x: best.x, z: best.z, r: 1.7 }
   }
+  rest(g, q) {
+    return Math.max(0, q.t - (g.time - (g.boardAt ?? g.time)))
+  }
+  // The door we wait at, if any
+  waiting(g) {
+    return g.board.b.find((q) => q.st === 'open' && q.who.includes(g.id)) ?? null
+  }
   update(dt, g, camera, put) {
     if (!this.on) return null
+    const q = this.waiting(g)
+    if (!!q !== this.isWaiting) this.root.classList.toggle('waiting', (this.isWaiting = !!q))
+    if (q) {
+      const t = `STARTING IN ${Math.ceil(this.rest(g, q))}`
+      const n = `${q.who.length} of ${q.size} players  ·  ${LEVELS[q.level].name}`
+      if (this.waitT.textContent !== t) this.waitT.textContent = t
+      if (this.waitN.textContent !== n) this.waitN.textContent = n
+      this.nowB.classList.toggle('hide', q.who[0] !== g.id)
+    }
     // Players behind each door
     this.bayTags.forEach((e, k) => {
       const b = HUB_BAYS[k]
       if (!put(e, v.set(b.x, 2.1, b.z - 1.6), 1)) return e.classList.remove('on')
-      const n = g.bays[k] ?? 0
-      const text = `${n}/${ROOM.fight}`
-      if (e.t !== text) (e.firstChild.textContent = e.t = text), e.classList.toggle('busy', n >= ROOM.fight)
+      const q = g.board.b[k]
+      const text = q?.st === 'open' ? `${q.who.length}/${q.size}  ${Math.ceil(this.rest(g, q))} s` : ''
+      if (e.t !== text) (e.firstChild.textContent = e.t = text), (e.firstChild.style.visibility = text ? '' : 'hidden')
     })
     if ((this.t = (this.t ?? 0) - dt) <= 0) (this.t = 0.4), this.refresh(g)
     // The arrow at the edge: only while the target is out of view

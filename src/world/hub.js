@@ -4,7 +4,6 @@
 // turn, signs, leaderboards, lights and glow. No lamps are real lights: their pools on the floor and
 // walls, and the colour round every stand, are baked into the vertices once.
 import { AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, RepeatWrapping, SRGBColorSpace, Color } from 'three'
-import { ROOM } from '../shared/balance.js'
 import { HUB_BAYS, HUB_H, HUB_PROPS, HUB_STANDS } from '../shared/hubLayout.js'
 import { COARSE_POINTER } from '../config.js'
 import { buildBoards, buildSigns } from './hubSigns.js'
@@ -128,14 +127,13 @@ export function* hubSteps(parent, layout) {
   const dir = (a, d) => [Math.sin(a) * d, Math.cos(a) * d]
   const [mx, mz] = dir(2.15, 0.11)
   const [qx, qz] = dir(0.35, 0.82)
-  root.add(
-    buildSigns([
+  const signs = buildSigns([
       ...HUB_BAYS.map((b) => ['play', b.x, 4.66, z0 + 0.42, 0]),
       ['crate', -12.8, 2.75, -10.2, 0.35, 1, true], ['q', -12.8 + qx, 1.11, -10.2 + qz, 0.35, 0.86],
       ['showcase', 12.8, 3.5, -10.2, -0.35, 1, true], ['class', x0 + 0.36, 4, -3.2, H], ['weapons', x1 - 0.24, 3.98, -3.2, -H],
       ['spin', x0 + 0.95, 3.95, 7, H], ['shop', x1 - 1.7, 3.75, 7, -H], ['map', -6 + mx, 1.62, 7.2 + mz, 2.15], ['packs', 6, 2.75, 7.2, -2.15, 1, true], ['week', 0, 0.58, 12.1 - 0.57, PI, 0.55],
-    ]),
-  )
+    ])
+  root.add(signs)
   const boards = buildBoards(HUB_STANDS.filter((s) => s.id.startsWith('b-')).map((s) => ({ id: s.id.slice(2), x: s.solid[0][0], y: 1.95, z: z1 - 0.26, a: PI, w: 2.7, h: 3.36 })))
   root.add(boards.mesh)
 
@@ -163,10 +161,12 @@ export function* hubSteps(parent, layout) {
     look: () => false,
     still: 19, // half the width the shadow map must cover: nothing here moves, so it is drawn once
     boards: boards.draw,
-    // Players per door: green, or red when nobody else fits
-    setBays(n) {
+    // Doors: free and open ones are green, those being set up or closing are red
+    setBays(list) {
       bays.forEach((q, i) => {
-        const c = (n[i] ?? 0) >= ROOM.fight ? RED : GREEN
+        const st = list[i]?.st ?? 'free'
+        if (q.st !== st) (q.st = st), signs.swap(i, st === 'free' ? 'play' : st === 'open' ? 'join' : 'setup')
+        const c = st === 'free' || st === 'open' ? GREEN : RED
         if (c === q.color) return
         q.color = c
         L.recolor(lights, q.from[0], q.to[0], c)

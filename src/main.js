@@ -17,7 +17,7 @@ import { isFirstPerson, onModeChanged, setMode, toggleMode } from './modes.js'
 import { CEILING, footprint, GYM, RESTAURANT, wallBoxes } from './shared/layout.js'
 import { PRICES } from './shared/balance.js'
 import { left, WEAPONS } from './shared/economy.js'
-import { bayAt, HUB } from './shared/hubLayout.js'
+import { bayAt, HUB, HUB_BAYS } from './shared/hubLayout.js'
 import { installTouch } from './touch.js'
 import { Door } from './ui/door.js'
 import { el } from './ui/dom.js'
@@ -88,6 +88,9 @@ function enterPlace(id) {
 const EDGES = ['top-left', 'top-center', 'top-right', 'middle-left', 'middle-right', 'bottom-left', 'bottom-center', 'bottom-right']
 const NO_ADS = COARSE_POINTER ? EDGES : EDGES.filter((e) => e !== 'middle-right')
 let started = false
+let beginning = false
+let boardWas = ''
+let net = null
 function screenNow() {
   if (windows.isOpen) bloxity.screen(windows.open_ === 'results' ? 'results' : 'panel')
   else if (game.peace) bloxity.screen('menu', NO_ADS)
@@ -104,15 +107,16 @@ let arrived = null
 let onPad = true
 let padT = 0
 async function travel(type, data = {}, text = '') {
-  if (traveling || (type === 'go') !== game.peace) return
+  // home leaves a fight; everything else leaves the hub. No type: the server moves us by itself.
+  if (traveling || (type === 'home') === game.peace) return
   traveling = true
   windows.close()
   player.frozen = true
   clearInput()
   audio.play('shutter', { gain: 0.8, group: 'ui' })
   const here = new Promise((r) => (arrived = r))
-  await Promise.all([door.close(text), type === 'go' ? ready : null])
-  session.send(type, data)
+  await Promise.all([door.close(text), type === 'home' ? null : ready])
+  if (type) session.send(type, data)
   await Promise.race([here, new Promise((r) => setTimeout(r, 6000))])
   arrived = null
   // Two pictures behind the closed door: shaders and textures are ready when it opens.
@@ -141,8 +145,10 @@ const hud = new Hud({
   recharge: () => act({ do: 'recharge' }),
   buyStand: (id) => act({ do: 'weapon', id }),
   acted: (a) => acted(a),
-  no: (n) => (arrived?.(), windows.isOpen && n.why === 'cash' && windows.refresh()),
-  play: () => travel('go'),
+  no: (n) => (arrived?.(), ['setup', 'full', 'locked', 'far'].includes(n.why) && n.do === 'bay' && windows.open_ === 'start' && windows.close(), windows.isOpen && n.why === 'cash' && windows.refresh()),
+  play: () => play(),
+  now: () => session.send('now'),
+  quit: () => session.send('quit'),
   leave: () => windows.open('leave'),
 })
 function claim() {
@@ -159,6 +165,18 @@ function acted(a) {
 const platform = {
   enter: (id) => enterPlace(id),
   busy: () => traveling,
+  doors: (i) => travel('', {}, HUB_BAYS[i].name),
+  bayoff: (why) => {
+    if (windows.open_ === 'start') windows.close()
+    if (why === 'slow') hud.toast('The door is free again for others.')
+  },
+  stood: () => (onPad = true),
+  board: (b) => {
+    // The list of fights in the start window follows the server, but only when it really changed.
+    const f = JSON.stringify(b.f)
+    if (f !== boardWas && windows.open_ === 'start') windows.refresh()
+    boardWas = f
+  },
   avatar: bloxity.avatarPlatform,
   playerJoined: bloxity.playerJoined,
   died: (o) => death(o),
@@ -191,15 +209,26 @@ const windows = new Windows(game, {
     hold('window', true)
     screenNow()
   },
-  onClose: () => {
+  friends: () => new Set(net?.friends ?? []),
+  join: (fight) => travel('go', { fight }),
+  begin: (c) => {
+    if (c.size === 1) return travel('start', c)
+    beginning = true
+    session.send('start', c)
+    windows.close()
+    beginning = false
+  },
+  onClose: (was) => {
+    // Closed without a choice: the door is free for others.
+    if (was === 'start' && !beginning && !traveling) session.send('quit')
     game.locked = false
     player.frozen = traveling || game.me.st !== 'play'
     hold('window', false)
     screenNow()
     if (inputState.device === 'mouse' && !game.peace) requestLock()
   },
-  again: (night) => {
-    session.send('run', { night })
+  again: (level) => {
+    session.send('run', { level })
     game.cheering = false
     windows.close()
     signals()
@@ -292,6 +321,15 @@ onAction((name, down) => {
   if (name === 'block' && down) hud.hintUsed('block')
   game.combat.press(name, down)
 })
+// PLAY, or standing on the pad of a door. The very first time straight into a fight: no window before
+// the first punch.
+function play(bay) {
+  if (!game.profile || traveling || windows.isOpen || hud.hub.isWaiting) return
+  if (!game.profile.stats.kos) return travel('start', { map: 'restaurant', level: 0, size: 1 })
+  const st = game.board.b[bay]?.st ?? 'free'
+  session.send('bay', bay === undefined ? {} : { bay })
+  if (st === 'free') windows.open('start')
+}
 function useRing() {
   const r = game.aimed?.ring
   if (!r?.open || windows.isOpen || traveling) return
@@ -375,7 +413,7 @@ say('Opening the doors', 0.8)
 game.setAvatar(bloxity.myLook())
 const local = () => session.startLocal({ name: bloxity.displayName(), only: gym ? GYM : undefined })
 function goOnline() {
-  const net = new Net(session, {
+  net = new Net(session, {
     // From the hello on, everything comes from the server; a practice game ends here.
     onHello: (h) => (session.attach(net), session.on('hello', h)),
     onState: (st) => {
@@ -436,10 +474,10 @@ function tick(dt) {
     view.fx.bit(p.x + (Math.random() - 0.5) * 9, 4.4, p.z + (Math.random() - 0.5) * 9, 0, -0.5, 0, 0.05, 0.005, 0.05, c ?? ['#ff4f8b', '#ffd23d', '#4ec3ff', '#6fe07a'][(Math.random() * 4) | 0], 5, 1)
   }
   // On a pad in front of a garage door for a moment: through it
-  if (game.peace && !traveling && !windows.isOpen) {
+  if (game.peace && !traveling && !windows.isOpen && !hud.hub.isWaiting) {
     const b = bayAt(player.position.x, player.position.z)
     if (!b) (onPad = false), (padT = 0)
-    else if (!onPad && player.grounded && (padT += dt) > 0.45) (onPad = true), travel('go', { bay: b.i }, b.name)
+    else if (!onPad && player.grounded && (padT += dt) > 0.45) (onPad = true), play(b.i)
   }
   const fp = isFirstPerson() && !game.fin && !game.peace
   const c = game.combat

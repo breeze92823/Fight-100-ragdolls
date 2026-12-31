@@ -54,6 +54,8 @@ function nextMap(x, w, h) {
 }
 const CELLS = {
   play: [3.3, 1, (x, w, h) => (panel(x, w, h, '#45f58d'), words(x, 'PLAY', w / 2, h / 2, w * 0.8, h * 0.62, { lean: 0.14 }))],
+  setup: [3.3, 1, (x, w, h) => (panel(x, w, h, '#ff4552'), words(x, 'SETTING UP', w / 2, h / 2, w * 0.86, h * 0.5, { lean: 0.14 }))],
+  join: [3.3, 1, (x, w, h) => (panel(x, w, h, '#45f58d'), words(x, 'JOIN!', w / 2, h / 2, w * 0.8, h * 0.62, { lean: 0.14, fill: '#45f58d' }))],
   crate: [3.8, 0.72, (x, w, h) => words(x, 'CLASS CRATE', w / 2, h / 2, w * 0.95, h * 0.8, { fill: '#ffb52e', stroke: INK })],
   showcase: [3.6, 0.72, (x, w, h) => words(x, 'THE LANDLORD', w / 2, h / 2, w * 0.95, h * 0.74, { fill: '#6fe07a', stroke: INK })],
   class: [4.4, 0.86, (x, w, h) => words(x, 'YOUR CLASS', w / 2, h / 2, w * 0.95, h * 0.92, { stroke: INK, lean: 0.1 })],
@@ -126,6 +128,13 @@ export function buildSigns(list) {
   }
   const m = quads(q, new MeshBasicMaterial({ map: texture(c), alphaTest: 0.45, toneMapped: false, fog: false }))
   m.name = 'signs'
+  // Another picture of the same size on sign number i
+  m.swap = (i, id) => {
+    const [u0, v0, u1, v1] = at[id]
+    const uv = m.geometry.attributes.uv
+    ;[[u0, v1], [u1, v1], [u1, v0], [u0, v0]].forEach(([u, v], k) => uv.setXY(i * 4 + k, u, 1 - v))
+    uv.needsUpdate = true
+  }
   return m
 }
 

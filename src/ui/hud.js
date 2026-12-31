@@ -227,7 +227,8 @@ export class Hud {
     restart(this.toastEl, 'go')
   }
   no(n) {
-    this.toast({ cash: 'Not enough Cash yet. Every knockout pays!', cooldown: `Still cooling down: ${Math.ceil(n.t ?? 0)} s`, later: 'Not ready yet. Come back later.', bay: `This fight is full (${ROOM.fight} players). Try another door.`, out: 'Get back up first.', full: 'Your pockets are full.' }[n.why] ?? 'That does not work right now.')
+    if (n.why === 'full' && n.do !== 'power') return this.toast('No place left in this fight.'), this.act.no?.(n)
+    this.toast({ cash: 'Not enough Cash yet. Every knockout pays!', cooldown: `Still cooling down: ${Math.ceil(n.t ?? 0)} s`, later: 'Not ready yet. Come back later.', setup: 'Somebody is setting up here. Try another door.', bays: 'All doors are busy. You can still start alone.', far: 'Walk to the door to join.', locked: 'You have not unlocked this level yet.', gone: 'This fight is over.', unknown: 'That cannot be started.', out: 'Get back up first.', full: 'Your pockets are full.' }[n.why] ?? 'That does not work right now.')
     this.act.no?.(n)
   }
   acted(a) {

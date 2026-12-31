@@ -73,7 +73,7 @@ export class Game {
     this.figures = new Figures(this.scene, this.crowd.blobs)
     this.peace = false // in the hub: nobody fights
     this.me3 = player.position
-    this.bays = []
+    this.board = { b: [], f: [] } // doors and fights with room, see Venue.board
     this.rests = []
     this.pushers = [] // kinematic capsules of nearby ragdolls: they shove chairs about
     afterTick((dt) => {
@@ -157,9 +157,9 @@ export class Game {
     for (const id of [...this.things.list.keys()]) this.things.remove(id)
     this.id = w.you
     this.w = w.w
-    this.bays = w.bays ?? []
+    if (w.bays) this.setBoard(w.bays)
     this.platform.enter?.(w.place)
-    this.view.house.setBays?.(this.bays)
+    this.view.house.setBays?.(this.board.b)
     for (const o of w.objs) this.things.add(o)
     for (const e of w.enemies) this.addDoll(e)
     for (const p of w.players) this.addPlayer(p)
@@ -825,6 +825,7 @@ export class Game {
     this.platform.alive?.()
   }
   e_fix(f) {
+    if (f.w) (this.w = f.w), this.platform.stood?.()
     placePlayer(f.x, f.y + 0.02, f.z)
   }
   e_hp(h) {
@@ -923,9 +924,20 @@ export class Game {
       })
     }
   }
+  setBoard(b) {
+    this.board = b
+    this.boardAt = this.time
+  }
   e_bays(b) {
-    this.bays = b.n
-    this.view.house.setBays?.(b.n)
+    this.setBoard(b)
+    this.view.house.setBays?.(b.b)
+    this.platform.board?.(b)
+  }
+  e_doors(d) {
+    this.platform.doors?.(d.bay)
+  }
+  e_bayoff(b) {
+    this.platform.bayoff?.(b.why)
   }
   e_event(ev) {
     this.event = ev.on ? ev.id : ''

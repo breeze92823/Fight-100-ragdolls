@@ -14,8 +14,8 @@ export function install({ game, view, session, hud, windows, audio, tick, travel
   const P = () => S()?.players.get('me')
   const g = (window.__g = {
     game, view, session, hud, windows, audio, player, OBJ, OBJ_IDS, PLACEABLE, BOSSES,
-    // Between the hub and a fight: await g.go(bay), await g.home()
-    go: (bay) => travel('go', bay === undefined ? {} : { bay }),
+    // Between the hub and a fight alone: await g.go(level), await g.home()
+    go: (level = 0) => travel('start', { map: 'restaurant', level, size: 1 }),
     home: () => travel('home'),
     isTraveling,
     get place() {
