@@ -95,6 +95,7 @@ const windows = new Windows(game, {
   thumb: (id) => view.thumb(id),
   videos,
   onOpen: (id) => {
+    if (id === 'shop') videos.fresh()
     game.locked = true
     player.frozen = true
     clearInput()

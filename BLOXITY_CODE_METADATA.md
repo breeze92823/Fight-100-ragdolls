@@ -19,6 +19,6 @@ notApplicable:
 - **canDie: true** - losing all health is the "death": it opens the death screen, and a revive video ("GET BACK UP!") puts the player back where they fell. The 100 count is never lost.
 - **hasScore: true** - boards: `kos` (total knockouts), `teeth` (teeth knocked out), `fastest` (fastest full clear), `week` (knockouts this week). Submitted by the game server only.
 - **rewards: true** - rewarded placements `double-run` (double the Cash of one finished run) and `extra-spin` (one extra spin a day), plus the revive. Each token is verified and used once by the server.
-- **videoItems: true** and **badges: true** - built, but switched off until the owner approves the lists in `APPROVALS.md`.
+- **videoItems: true** and **badges: true** - the lists in `APPROVALS.md` were approved by the owner on 31 December 2026.
 - Gameplay banners are off (`gameplay` is declared without `show`).
 - The game sends no play time statistic, because Bloxity counts it itself.

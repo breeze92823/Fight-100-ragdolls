@@ -1,7 +1,7 @@
-# Waiting for your approval: Game Ribbons and video items
+# Game Ribbons and video items
 
-Both lists are built and tested but **switched off** (`APPROVED` in `Fight-100-ragdolls-backend/src/platform/reports.ts`).
-After approval they are declared to Bloxity the first time the server runs there. **From then on the keys and ids are permanent**, so change names or ideas before saying yes.
+**Approved by the owner on 31 December 2026** and switched on (`APPROVED` in `Fight-100-ragdolls-backend/src/platform/reports.ts`).
+They are declared to Bloxity the first time the server runs there. From then on the keys and ids are permanent: never rename or reuse one.
 
 ## Game Ribbons (9)
 
@@ -17,7 +17,7 @@ After approval they are declared to Bloxity the first time the server runs there
 | collector | Tools of the Trade | Complete every page of the object book | epic | 📖 |
 | night | Night Manager | Clear the Night Shift | legendary | 🌙 |
 
-"Fan Club" counts 3 ragdolls in total, not 3 with a single fan as the plan suggested. Say so if you want the harder version.
+"Fan Club" counts 3 ragdolls in total, not 3 with a single fan.
 
 ## Video items (4)
 

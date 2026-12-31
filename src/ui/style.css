@@ -33,9 +33,12 @@ body.touch .key, body.touch .hints { display: none; }
 #hud.down button { pointer-events: none; }
 #hud.down .outs button:not(.off) { pointer-events: auto; }
 #hud.watch .outs { display: none; }
-.offer { position: fixed; right: calc(var(--sr) + var(--pad)); top: 46%; z-index: 20; display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center; padding: 10px 12px; border-radius: 14px; background: #1b2133; border: 2px solid var(--gold); font-size: 14px; }
-.offer span { color: #b9c4dd; font-size: 12px; }
-.offer .x { width: 44px; height: 44px; padding: 0; font-size: 22px; }
+.offer { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 8px; align-items: center; max-width: 260px; padding: 8px 10px; border-radius: 14px; background: #1b2133; border: 2px solid var(--gold); font-size: 13px; text-align: left; pointer-events: auto; }
+.big:has(> .x2), .big:has(> .party) { display: grid; place-items: center; }
+.offer .big { grid-row: 1 / 3; width: 38px; height: 38px; } .offer .big svg { width: 100%; height: 100%; } .offer b { grid-column: 2; } .offer > span:not(.big) { grid-column: 2; color: #b9c4dd; font-size: 12px; }
+.offer .buyb { grid-column: 1 / 4; min-height: 44px; } .offer .x { grid-column: 3; grid-row: 1 / 3; width: 44px; height: 44px; padding: 0; font-size: 22px; }
+.x2 { color: var(--green); font-weight: 900; font-size: 20px; } .party { display: block; width: 34px; height: 34px; border-radius: 50%; background: conic-gradient(#ff5fa8, #ffd23d, #5fd13a, #3b8dff, #a24bf0, #ff5fa8); }
+.best { margin-left: 6px; padding: 1px 7px; border-radius: 99px; background: var(--gold); color: #2a1c00; font: 900 11px Mont; }
 .top { position: absolute; top: calc(var(--st) + var(--top) + var(--pad) * 0.4); left: 50%; transform: translateX(-50%); display: grid; justify-items: center; gap: 6px; }
 .count { padding: 0.14em 0.72em 0.17em; border-radius: 99px; background: var(--dark); font-weight: 900; font-size: clamp(20px, 5.4vmin, 50px); letter-spacing: -0.01em; white-space: nowrap; }
 .count i { font-style: normal; }
@@ -255,6 +258,21 @@ body.touch .strip { bottom: calc(var(--sb) + 34vmin); }
 .total { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; margin-top: 10px; padding: 12px; border-radius: 10px; background: #17422d; color: var(--green); font-size: 16px; }
 .wfoot { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 10px; background: #26304c; }
 #fps { position: fixed; right: 6px; bottom: 4px; z-index: 50; font-size: 11px; opacity: 0.8; text-shadow: 0 1px 2px #000; pointer-events: none; } .hide { display: none; }
+
+/* The offer card is small on phones: under the round buttons, beside the crosshair. */
+@media (max-width: 760px), (max-height: 500px) {
+  .offer { padding: 5px 6px; max-width: 200px; font-size: 12px; } .offer .big { width: 26px; height: 26px; }
+  .offer .buyb { min-height: 44px; font-size: 12px; }
+}
+@media (min-width: 501px) and (max-width: 900px) and (orientation: portrait) {
+  .offer { max-width: 190px; }
+}
+@media (max-height: 500px) {
+  .offer { max-width: 300px; grid-template-columns: auto 1fr auto 44px; } .offer .buyb { grid-column: 3; grid-row: 1 / 3; padding: 0 10px; } .offer .x { grid-column: 4; }
+}
+@media (max-width: 500px) {
+  .offer { max-width: 112px; grid-template-columns: 1fr 44px; } .offer .big { display: none; } .offer b, .offer > span:not(.big) { grid-column: 1; } .offer .x { grid-column: 2; } .offer .buyb { grid-column: 1 / 3; }
+}
 
 /* --- Phones ------------------------------------------------------------------------------------------- */
 @media (max-width: 760px), (max-height: 500px) {
