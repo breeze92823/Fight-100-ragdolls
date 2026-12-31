@@ -209,7 +209,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) clearInput()
 })
 bloxity.onPointerLock((on) => !on && releaseLock())
-bloxity.onRespawnRequest(() => (game.me.st === 'out' ? session.send('back') : placePlayer(layout.spawn.x, 0.02, layout.spawn.z, layout.spawn.a)))
+bloxity.onRespawnRequest(() => (game.me.st === 'out' ? platform.mayReturn() && session.send('back') : placePlayer(layout.spawn.x, 0.02, layout.spawn.z, layout.spawn.a)))
 bloxity.onEmote((id, on) => session.send('emote', { id, on }))
 bloxity.onChat((m, text, seconds) => {
   // Which player said it: by account, then by name

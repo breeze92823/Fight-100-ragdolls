@@ -6,6 +6,7 @@ The server is `../Fight-100-ragdolls-backend` (Colyseus + MongoDB, its own git r
 ## Commands
 - `npm run dev:offline` (no SDK, rules run in the browser) · `npm run dev:online` (talks to `ws://localhost:2567`) · `npm run build` · `npm test`.
 - `npm run sync:shared`: **after every edit in `src/shared/`**. Copies the rules to the server repo and updates `HASH`; tests fail otherwise.
+- `covers/` holds the two publishing covers; `APPROVALS.md` the ribbons and video items that wait for the owner.
 - `npm run sim:run -- average 1`: the automatic player clears the stage at speed and prints times (balance target: 60 to 75 minutes for a person).
 - In dev, `window.__g` (`src/dev.js`): `tp(x,z,angle)`, `left(n)`, `give(id)`, `spawn(role,dist)`, `hit(id,part)`, `god()`, `cash(n)`, `run(seconds)`, `stats()`. `?gym` opens a plain practice room.
 

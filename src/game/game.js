@@ -1,6 +1,7 @@
 // Ties everything together: the stage's events in, the world, ragdolls, objects, players, sound and
 // HUD out. The rules are not here (shared/), nor what a hit feels like (fight/combat.js).
 import { Color, Vector3, Quaternion } from 'three'
+import { inputState } from '../input.js'
 import { GIFT_AFTER, PLAYER } from '../shared/balance.js'
 import { BOSSES } from '../shared/bosses.js'
 import { applyHit, INJ } from '../shared/combat.js'
@@ -1348,6 +1349,7 @@ export class Game {
       const s = Math.acos(Math.max(-1, Math.min(1, v.dot(dir) / l)))
       if (s < bs) (bs = s), (best = d)
     }
+    this.things.easy = inputState.device === 'touch'
     const t = this.me.holdE ? null : this.things.aim(eye, dir, 2.9)
     if (t && !(best && bs < 0.16)) {
       this.aimed = { thing: t }

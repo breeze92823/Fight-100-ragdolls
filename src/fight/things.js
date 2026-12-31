@@ -340,7 +340,7 @@ export class Things {
       const along = v.dot(dir)
       if (along < 0.1) continue
       const off = Math.sqrt(Math.max(0, d * d - along * along))
-      const size = Math.min(0.75, 0.16 + t.big * 0.42)
+      const size = Math.min(0.75, 0.16 + t.big * 0.42) * (this.easy ? 1.7 : 1) // easy: aiming with a thumb
       const s = off / size + d * 0.07
       if (s < bs) (bs = s), (best = t)
     }
