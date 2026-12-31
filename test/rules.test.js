@@ -154,3 +154,21 @@ test('nothing is sold for premium currency', () => {
     assert.ok(!/gems|robux/i.test(code), f)
   }
 })
+test('a revive video that arrives too late is kept for the next knockout, once', () => {
+  const s = stage()
+  s.join('a', { name: 'A', profile: newProfile() })
+  const p = s.players.get('a')
+  const put = () => (p.st = 'out', p.outT = s.t)
+  assert.equal(s.revive('a'), false, 'on their feet: nothing to revive')
+  assert.equal(p.owed, true)
+  put()
+  s.message('a', 'owed', {})
+  assert.equal(p.st, 'out', 'waits for the pause like the normal button')
+  p.outT = s.t - 60
+  s.message('a', 'owed', {})
+  assert.notEqual(p.st, 'out')
+  put()
+  p.outT = s.t - 60
+  s.message('a', 'owed', {})
+  assert.equal(p.st, 'out', 'used up')
+})

@@ -147,6 +147,7 @@ export class Net {
       this.rtt = this.rtt === undefined ? rtt : this.rtt + (rtt - this.rtt) * 0.3
       return
     }
+    if (this.session.net !== this) return // nothing counts before the hello
     this.session.on(type, type === 's' && !(data instanceof Uint8Array) ? new Uint8Array(data) : data)
   }
   ping() {

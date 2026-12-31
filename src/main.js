@@ -72,8 +72,13 @@ function acted(a) {
 const platform = {
   avatar: bloxity.avatarPlatform,
   playerJoined: bloxity.playerJoined,
-  died: () => death(),
-  alive: () => (bloxity.deathHide(), bloxity.gameplay(true), bloxity.screen('gameplay')),
+  died: (o) => death(o),
+  mayReturn: () => {
+    if (platform.death && platform.death.respawn() === false) return false
+    bloxity.newRun() // a normal return ends the run for revive videos
+    return true
+  },
+  alive: () => (bloxity.deathHide(), (platform.death = null), bloxity.gameplay(true), bloxity.screen('gameplay')),
   cleared: (r) => {
     game.cheering = true
     videos.finished()
@@ -203,6 +208,7 @@ document.addEventListener('visibilitychange', () => {
   hold('hidden', document.hidden)
   if (document.hidden) clearInput()
 })
+bloxity.onPointerLock((on) => !on && releaseLock())
 bloxity.onRespawnRequest(() => (game.me.st === 'out' ? session.send('back') : placePlayer(layout.spawn.x, 0.02, layout.spawn.z, layout.spawn.a)))
 bloxity.onEmote((id, on) => session.send('emote', { id, on }))
 bloxity.onChat((m, text, seconds) => {
@@ -222,18 +228,22 @@ bloxity.subscribeAuth((s) => {
   if (s.ready) uid = now
 })
 // Knocked out: Bloxity's own screen counts down where there is one; the revive video is optional.
-async function death() {
+async function death(o) {
   bloxity.gameplay(false)
-  const D = bloxity.deathShow()
-  D?.onCountdown?.((s) => s <= 0 && hud.backB?.classList.remove('off'))
-  if (await bloxity.canRevive()) {
-    if (game.me.st !== 'out') return
-    const { button } = await import('./ui/dom.js')
-    hud.reviveB.replaceChildren(button('bigb.vid', { text: '▶ GET BACK UP!' }, async () => {
-      const token = await bloxity.watchRevive()
-      if (token) session.offline ? session.stage.revive('me') : session.send('revive', { token })
-    }))
-  }
+  const D = (platform.death = bloxity.deathShow())
+  D?.onCountdown?.((n) => hud.setWait(n))
+  const { button } = await import('./ui/dom.js')
+  // A revive kept from an earlier video waits for the countdown like the normal button.
+  if (o?.owed) return hud.reviveB.replaceChildren(button('bigb.vid', { text: 'USE YOUR SAVED REVIVE' }, () => platform.mayReturn() && session.send('owed')))
+  if (!(await bloxity.canRevive()) || game.me.st !== 'out') return
+  hud.reviveB.replaceChildren(button('bigb.vid', { text: '▶ GET BACK UP!' }, async () => {
+    // From the start of the video until the server answers, the knockout screen stays away.
+    const off = bloxity.onBreak((on) => on && hud.root.classList.add('watch'))
+    const token = await bloxity.watchRevive()
+    off()
+    if (!token) return hud.root.classList.remove('watch'), hud.toast('No video right now. Try again later.')
+    session.offline ? session.stage.revive('me') : session.send('revive', { token })
+  }))
 }
 
 // --- Start ---------------------------------------------------------------------------------------------------------
@@ -250,32 +260,29 @@ await new Promise((resolve) => {
 })
 say('Opening the doors', 0.8)
 game.setAvatar(bloxity.myLook())
-async function goOnline() {
+const local = () => session.startLocal(layout, { name: bloxity.displayName() })
+function goOnline() {
   const net = new Net(session, {
-    onHello: () => {},
+    // From the hello on, everything comes from the server; a practice game ends here.
+    onHello: (h) => (session.attach(net), session.on('hello', h)),
     onState: (st) => {
       if (st === 'lost') hud.toast('Connection lost. Holding your place...')
-      else if (st === 'back' || st === 'new') session.attach(net), hud.toast('Back in the restaurant!')
+      else if (st === 'back' || st === 'new') hud.toast('Back in the restaurant!')
       else if (st === 'offline') local(), hud.toast('No server. You can keep fighting, but progress will not be saved.')
       else if (st === 'kicked') hud.toast('You are playing in another window.')
     },
   })
-  net.friends = await Promise.race([bloxity.friendIds(), new Promise((r) => setTimeout(r, 1200, []))])
-  session.net = net
-  session.offline = false
-  await net.connect(60_000)
-  session.attach(net)
-  net.onState = net.onState.bind(net)
+  return Promise.race([bloxity.friendIds(), new Promise((r) => setTimeout(r, 1200, []))]).then((f) => ((net.friends = f), net.connect(60_000)))
 }
-const local = () => session.startLocal(layout, { name: bloxity.displayName(), profile: session.offline ? undefined : game.profile ?? undefined })
 if (!gym && (DEV_SERVER || bloxity.canResolveServer())) {
-  try {
-    await goOnline()
-  } catch (err) {
-    console.warn('[net] no server, playing in this browser', err?.message)
-    session.net?.room?.leave?.()
-    if (session.net) session.net.closed = true
-    local()
+  // A server may have to wake up first. After a few seconds the player starts in this browser and moves
+  // over when it answers.
+  const joined = goOnline().then(() => true, (err) => (console.warn('[net] no server', err?.message), false))
+  const first = await Promise.race([joined, new Promise((r) => setTimeout(r, 8000, null))])
+  if (!first) local()
+  if (first === null) {
+    hud.toast('Warming up while the restaurant opens. Progress starts counting when you are in.')
+    joined.then((ok) => hud.toast(ok ? 'The restaurant is open! Your count starts now.' : 'No server found. Progress will not be saved.'))
   }
 } else local()
 say('Order up!', 1)

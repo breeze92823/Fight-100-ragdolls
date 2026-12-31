@@ -66,7 +66,7 @@ export class Windows {
     const p = this.p
     const act = (m) => this.g.send('act', m)
     const list = []
-    const tabs = this.tabs([['weapons', 'Weapons'], ['powers', 'Power-ups'], ['style', 'Style'], ...(this.o.videos.ready() ? [['free', 'Free']] : [])])
+    const tabs = this.tabs([['weapons', 'Weapons'], ['powers', 'Power-ups'], ['style', 'Style'], ...(this.o.videos.ready() && this.o.videos.hasItems() ? [['free', 'Free']] : [])])
     if (this.tab === 'weapons') {
       for (const [id, w] of Object.entries(WEAPONS)) {
         const own = p.own.includes(id)

@@ -32,6 +32,10 @@ body.touch .key, body.touch .hints { display: none; }
 #hud.down .mid, #hud.down .cross, #hud.down .prompt, #hud.down .hints, #hud.down .strip, #hud.down .right, #hud.down .left { opacity: 0; pointer-events: none; }
 #hud.down button { pointer-events: none; }
 #hud.down .outs button:not(.off) { pointer-events: auto; }
+#hud.watch .outs { display: none; }
+.offer { position: fixed; right: calc(var(--sr) + var(--pad)); top: 46%; z-index: 20; display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center; padding: 10px 12px; border-radius: 14px; background: #1b2133; border: 2px solid var(--gold); font-size: 14px; }
+.offer span { color: #b9c4dd; font-size: 12px; }
+.offer .x { width: 44px; height: 44px; padding: 0; font-size: 22px; }
 .top { position: absolute; top: calc(var(--st) + var(--top) + var(--pad) * 0.4); left: 50%; transform: translateX(-50%); display: grid; justify-items: center; gap: 6px; }
 .count { padding: 0.14em 0.72em 0.17em; border-radius: 99px; background: var(--dark); font-weight: 900; font-size: clamp(20px, 5.4vmin, 50px); letter-spacing: -0.01em; white-space: nowrap; }
 .count i { font-style: normal; }

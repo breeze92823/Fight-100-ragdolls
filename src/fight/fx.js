@@ -1,7 +1,7 @@
 // Goo, stars, sparks, teeth, splinters, puddles, rings, light beams. Everything is allocated once
 // here and reused; nothing is created while a fight runs. About eight draw calls for all of it.
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, CylinderGeometry, DoubleSide, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, Points, Quaternion, RingGeometry, ShaderMaterial, Sprite, SpriteMaterial, Vector3,
+  AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, CylinderGeometry, DoubleSide, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, Points, Quaternion, RingGeometry, ShaderMaterial, SphereGeometry, Sprite, SpriteMaterial, TorusGeometry, Vector3,
 } from 'three'
 import { goo, gooParty } from '../dolls/crowd.js'
 import { bevelBox, kitMaterial } from '../world/kit.js'
@@ -268,8 +268,27 @@ export class Fx {
     this.box.instanceMatrix.needsUpdate = true
   }
 
+  // The black hole: a dark core with a burning rim and a tilted ring.
+  holeInit(scene) {
+    const g = (this.hole = new Group())
+    const core = new Mesh(new SphereGeometry(0.62, 24, 16), new MeshBasicMaterial({ color: '#050308' }))
+    const rim = new Mesh(new SphereGeometry(0.8, 24, 16), new MeshBasicMaterial({ color: '#ff9a3d', transparent: true, opacity: 0.85, side: BackSide }))
+    const ring = new Mesh(new TorusGeometry(1.25, 0.07, 8, 40), new MeshBasicMaterial({ color: '#ffd58a' }))
+    ring.rotation.set(1.25, 0.25, 0)
+    g.add(core, rim, ring)
+    g.visible = false
+    scene.add(g)
+  }
+  showHole(x, y, z, s, t) {
+    this.hole.visible = s > 0.01
+    this.hole.position.set(x, y, z)
+    this.hole.scale.setScalar(Math.max(0.01, s) * (1 + Math.sin(t * 17) * 0.04))
+    this.hole.children[2].rotation.z = t * 5
+  }
+
   ringInit(scene) {
     this.boxInit(scene)
+    this.holeInit(scene)
     const g = new RingGeometry(0.82, 1, 40)
     this.rings = Array.from({ length: 8 }, () => {
       const r = new Mesh(g, new MeshBasicMaterial({ transparent: true, depthWrite: false, side: DoubleSide }))

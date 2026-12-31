@@ -35,7 +35,7 @@ export const GEAR = {
   bun: ['head', (k) => { lid(k, W); nape(k, W, 0.16); k.ball(0.095, W, { y: 0.52, z: -0.05, seg: 9 }); k.ring(0.06, 0.014, RED, { y: 0.465, z: -0.04, rx: H, seg: 12 }) }],
   long: ['head', (k) => { lid(k, W); nape(k, W, -0.04, 0.39, 2.4); for (const s of [-1, 1]) k.box(0.045, 0.32, 0.12, W, { x: s * 0.212, y: 0.2, z: 0.02, r: 0.02 }) }],
   spiky: ['head', (k) => { lid(k, W, 0.36, 0.09); nape(k, W, 0.24); for (let i = 0; i < 13; i++) k.cone(0.06, 0.17, W, { x: Math.sin(i * 2.4) * 0.047 * Math.sqrt(i), z: Math.cos(i * 2.4) * 0.047 * Math.sqrt(i) - 0.01, y: 0.5 - i * 0.004, rx: Math.cos(i * 2.4) * 0.11 * Math.sqrt(i), rz: -Math.sin(i * 2.4) * 0.11 * Math.sqrt(i), seg: 5 }) }],
-  mohawk: ['head', (k) => { for (let i = 0; i < 7; i++) k.cone(0.05, 0.22, W, { y: 0.46 - Math.abs(i - 2.5) * 0.02, z: 0.13 - i * 0.055, rx: 0.35 - i * 0.18, s: [0.6, 1, 1.2], seg: 6 }) }],
+  mohawk: ['head', (k) => { for (let i = 0; i < 7; i++) k.cone(0.062, 0.36, W, { y: 0.52 - Math.abs(i - 2.5) * 0.025, z: 0.13 - i * 0.055, rx: 0.35 - i * 0.18, s: [0.6, 1, 1.2], seg: 6 }) }],
   sidepart: ['head', (k) => { lid(k, W); nape(k, W, 0.2); k.ball(0.17, W, { x: 0.045, y: 0.455, z: 0.07, s: [1.2, 0.42, 1], rz: -0.2, seg: 12 }) }],
   tache: ['head', (k) => { for (const s of [-1, 1]) k.ball(0.045, W, { x: s * 0.04, y: 0.175, z: 0.205, s: [1.25, 0.55, 0.6], rz: -s * 0.35, seg: 8 }) }],
   beard: ['head', (k) => { for (let i = 0; i < 9; i++) k.ball(0.06, W, { x: Math.sin(i * 0.36 - 1.44) * 0.19, z: Math.cos(i * 0.36 - 1.44) * 0.19, y: 0.05 - Math.cos(i * 0.36 - 1.44) * 0.02, s: [1, 1.2, 0.8], seg: 7 }) }],

@@ -268,15 +268,23 @@ export class Hud {
   out(o, back) {
     this.root.classList.add('down')
     this.outEl.replaceChildren(el('h1', { text: 'KNOCKED OUT!' }), el('p', { text: `Flattened by ${o.by}` }), el('p.keep', { text: `${this.n}/100 left. Your count is safe.` }), (this.backB = button('bigb.off', { text: 'GET UP' }, back)), (this.reviveB = el('div.rev')))
+    this.root.classList.remove('watch')
     this.outEl.classList.add('on')
-    let s = o.wait
-    clearInterval(this.outI)
+    // The button waits for the longer of our own pause and Bloxity's countdown (setWait).
+    this.outWait = o.wait
     const step = () => {
-      if (s <= 0) return clearInterval(this.outI), this.backB.classList.remove('off'), (this.backB.textContent = 'BACK TO THE ENTRANCE')
-      this.backB.textContent = `GET UP IN ${s--}`
+      const s = Math.ceil(this.outWait)
+      this.backB.classList.toggle('off', s > 0)
+      this.backB.textContent = s > 0 ? `GET UP IN ${s}` : 'BACK TO THE ENTRANCE'
+      if (s <= 0) clearInterval(this.outI)
+      this.outWait--
     }
     step()
     this.outI = setInterval(step, 1000)
+  }
+  // Bloxity still counts n seconds
+  setWait(n) {
+    if (n > this.outWait) this.outWait = n
   }
   outEnd() {
     clearInterval(this.outI)

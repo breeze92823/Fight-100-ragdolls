@@ -54,7 +54,7 @@ export class Doll {
     Object.assign(this, { role: i.role, seed: i.seed, boss: i.boss, name: i.name, hp: i.hp, hpMax: i.hpMax, segs: i.segs, inj: i.inj, teeth: i.teeth, hits: i.hits, st: i.st, act: i.act, seat: i.seat, guard: i.guard, scale: i.scale * (0.97 + hash01(i.seed, 40) * 0.07), fresh: !!i.fresh, add: !!i.add, decoy: !!i.decoy, holdT: 0 })
     this.wear = i.wear || ''
     if (first) {
-      this.look = makeLook(i.role, i.seed, i.boss && i.boss !== 'manager' ? i.boss : i.boss)
+      this.look = makeLook(i.role, i.seed)
       for (const [id, color] of this.look.gear) this.addGear(id, color)
       this.bump = this.addGear('bump')
       this.bump.off = true

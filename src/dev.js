@@ -15,8 +15,11 @@ export function install({ game, view, session, hud, windows, audio, tick }) {
   const g = (window.__g = {
     game, view, session, hud, windows, audio, player, OBJ, OBJ_IDS, PLACEABLE, BOSSES,
     // Runs the game forward without waiting for the screen (hidden tabs, tests).
-    run(sec, step = 1 / 60) {
+    run(sec, step = 1 / 60, blind = false) {
+      const draw = view.render
+      if (blind) view.render = () => {}
       for (let t = 0; t < sec; t += step) auto?.(step), tick(step)
+      view.render = draw
     },
     tp: (x, z, a, y) => (P() && Object.assign(P(), { x, z, first: true }), placePlayer(x, y ?? game.layout.floorY(x, z) + 0.05, z, a), setPitch(0)),
     pitch: setPitch,
@@ -60,6 +63,7 @@ export function install({ game, view, session, hud, windows, audio, tick }) {
     let grabAt = 0
     let field = null
     let goal = -1
+    let was = { t: 0 }
     const out = { x: 0, z: 0 }
     const nav = new Nav(game.layout)
     return (dt) => {
@@ -83,7 +87,7 @@ export function install({ game, view, session, hud, windows, audio, tick }) {
       const d = Math.hypot(to.x - p.x, to.z - p.z)
       let dx = to.x - p.x
       let dz = to.z - p.z
-      const clear = nav.ray(p.x, p.z, to.x, to.z) > 0.98
+      const clear = d < 2.3 || nav.ray(p.x, p.z, to.x, to.z) > 0.98
       if (!clear) {
         const cell = nav.nearest(to.x, to.z)
         if (cell !== goal) (goal = cell), (field = nav.flow(cell, field ?? undefined))
@@ -99,6 +103,14 @@ export function install({ game, view, session, hud, windows, audio, tick }) {
       inputState.move.z = food || !clear || d > reach - 0.4 ? 1 : d < 1 ? -0.4 : 0
       inputState.move.x = d < 3 && !food ? Math.sin(T * 0.9) * 0.6 : 0
       inputState.sprint = d > 6
+      // Stuck on a chair: hop, step aside, or knock it away and pick somebody else.
+      if (Math.hypot(p.x - (was.x ?? 9e9), p.z - (was.z ?? 9e9)) > 0.4) was = { x: p.x, z: p.z, t: T }
+      if (T - was.t > 0.9 && d > reach) {
+        inputState.move.x = Math.sin(T * 1.3) > 0 ? 1 : -1
+        if (Math.random() < dt * 3) inputState.jump = true
+        if (Math.random() < dt * 3) c.press('attack', true), c.press('attack', false)
+        if (T - was.t > 5) (target = null), (was.t = T)
+      }
       if (T < act || food) return
       if (game.me.power >= 100 && d < 3) return (act = T + 1), c.press('power', true)
       if (!c.held && game.aimed?.thing && T > grabAt && game.aimed.thing.d.cls !== 'huge') return (grabAt = T + 5), (act = T + 0.4), c.press('grab', true)

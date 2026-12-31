@@ -132,6 +132,7 @@ export class Things {
     this.unbody(t)
     this.mesh.setVisibleAt(t.i, false)
     this.free.push(t.i)
+    if (t.twin !== undefined) this.mesh.setVisibleAt(t.twin, false), this.free.push(t.twin)
     if (t.c >= 0) this.glass.setVisibleAt(t.c, false), this.cfree.push(t.c)
     this.list.delete(id)
   }
@@ -413,7 +414,7 @@ export class Things {
     const F = t.holder.frame
     if (!F || t.holder.show === false) return this.show(t, false)
     this.show(t, true)
-    const over = t.d.cls === 'huge' || (t.d.cls === 'heavy' && t.d.grip !== 'pole')
+    const over = !t.holder.boss && (t.d.cls === 'huge' || (t.d.cls === 'heavy' && t.d.grip !== 'pole'))
     if (over && !t.holder.atk && F.p[J.foreR]) {
       v2.copy(F.p[J.head]).y += 0.62 * t.holder.scale + t.h
       q.setFromAxisAngle(Y, t.holder.yaw ?? 0)
@@ -423,8 +424,17 @@ export class Things {
     v2.set(0, -0.32, 0.02).multiplyScalar(s).applyQuaternion(F.q[J.foreR]).add(F.p[J.foreR])
     q.copy(F.q[J.foreR]).multiply(HAND)
     if (t.d.grip === 'disc' || t.d.grip === 'palm') v2.add(v.set(0, 0.06, 0))
+    // Covering up: the weapon stands upright in front of the face.
+    if (t.holder.guard && !t.holder.atk) q.setFromAxisAngle(Y, (t.holder.yaw ?? 0) + 0.25)
     v2.add(v.set(0, t.h * 0.86, 0).applyQuaternion(q))
     this.write(t, v2, q)
+    // The Head Chef fights with two pans.
+    if (t.holder.boss !== 'chef') return
+    t.twin ??= this.inst(this.gid[t.ti])
+    v2.set(0, -0.32, 0.02).multiplyScalar(s).applyQuaternion(F.q[J.foreL]).add(F.p[J.foreL])
+    if (!t.holder.guard || t.holder.atk) q.copy(F.q[J.foreL]).multiply(HAND)
+    else q.setFromAxisAngle(Y, (t.holder.yaw ?? 0) - 0.25)
+    this.mesh.setMatrixAt(t.twin, m.compose(v2, q, ONE))
   }
 }
 const Q3 = new Quaternion()

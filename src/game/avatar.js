@@ -33,10 +33,8 @@ const ACT = {
 export const SWING_ACT = { jab: ['jabR', 'jabL'], upper: ['upper', 'upper'], hard: ['hard', 'hard'], kick: ['kick', 'kick'], shoulder: ['block', 'block'], shove: ['block', 'block'] }
 
 let emotes = null
-let walks = null
 const list = (url) => fetch(url).then((r) => r.json()).then((l) => new Map((Array.isArray(l) ? l : l.emotes ?? l.walks ?? l.items ?? []).map((e) => [String(e.id), e.clip ?? e]))).catch(() => new Map())
 const emoteClip = async (id, api) => (await (emotes ??= list(`${api}/v1/avatar/emotes`))).get(String(id))
-const walkClip = async (id, api) => (await (walks ??= list(`${api}/v1/avatar/walks`))).get(String(id))
 function sample(keys, t, out) {
   let i = 0
   while (i < keys.length - 1 && keys[i + 1][0] <= t) i++
@@ -127,7 +125,8 @@ export class Avatar {
   }
   async setWalk(look) {
     const id = look?.equipped?.walkId
-    this.walk = id && id !== '-1' && this.platform.apiUrl ? await walkClip(id, this.platform.apiUrl).catch(() => null) : null
+    this.walk = null
+    if (id && id !== '-1') this.walk = (await this.platform.walkFor?.(id))?.clip ?? null
   }
   // A hat bought with Cash in this game
   setHat(id) {
@@ -170,7 +169,10 @@ export class Avatar {
     this.tilt.position.y = this.down * 0.22
     this.anim.update(dt, { grounded: !this.air, speed: this.out ? 0 : this.speed, verticalVelocity: this.air ? 2 : 0, turn: 0 })
     if (this.clip && this.speed > 0.6) this.clip = null
-    if (this.walk?.tracks && !this.air && !this.act) this.overlay(this.walk, (this.walkT = (this.walkT ?? 0) + dt * Math.max(0.6, this.speed / 3)), Math.min(1, this.speed))
+    // Bloxity walks are made at one stride a second: they play only while walking, faster with speed.
+    const pace = this.speed > 0.3 && this.speed < 5.4 && !this.air && !this.out ? 1 : 0
+    this.walkW = (this.walkW ?? 0) + (pace - (this.walkW ?? 0)) * (1 - Math.exp(-14 * dt))
+    if (this.walk?.tracks && this.walkW > 0.02) this.overlay(this.walk, (this.walkT = (this.walkT ?? 0) + dt * (this.speed / 2.4)), this.walkW)
     // Fighting poses over the walk
     if (this.actT > 0 && (this.actT -= dt) <= 0) {
       if (this.next) this.play(...this.next), (this.next = null)

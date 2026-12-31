@@ -100,7 +100,8 @@ export class View {
     this.size = [w, h]
   }
   setKnobs(k) {
-    this.tint = new Color(k.lightTint && /^#[0-9a-f]{6}$/i.test(k.lightTint) ? k.lightTint : '#ffffff')
+    // Only partly: every colour stays readable, and purple goo never turns blood red under a red light.
+    this.tint = new Color('#ffffff').lerp(new Color(k.lightTint && /^#[0-9a-f]{6}$/i.test(k.lightTint) ? k.lightTint : '#ffffff'), 0.4)
     this.weather = k.weather && k.weather !== 'none' ? k.weather : ''
   }
   light(dt, room, focus, time) {

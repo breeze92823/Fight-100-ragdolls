@@ -30,6 +30,12 @@ const q = new Quaternion()
 const STATUS_SOUND = { blind: 'splat', burn: 'fire', frozen: 'freeze', shock: 'zap', dizzy: 'boing' }
 const BAND = { drum: 'drums', bass: 'bass', guitar: 'guitar', keys: 'keys', sing: 'voice' }
 
+// Goo is slime, never blood: a red from an event becomes bubblegum pink.
+export function notBlood(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+  return r > 60 && g < r * 0.5 && b < r * 0.55 ? '#ff8fcf' : hex
+}
+
 export class Game {
   constructor({ view, session, hud, platform }) {
     Object.assign(this, { view, session, hud, platform })
@@ -102,7 +108,7 @@ export class Game {
     const x = (this.values = k.values ?? {})
     tune.launch = Number(x.launchPower) || 1
     setGravity(Number(x.gravity) || 1)
-    this.gooKnob = x.gooColor && x.gooColor !== '#a24bf0' ? x.gooColor : null
+    this.gooKnob = x.gooColor && x.gooColor !== '#a24bf0' ? notBlood(x.gooColor) : null
     this.paintGoo()
     this.view.setKnobs(x)
     this.hud.setEvents(k.events ?? [])
@@ -767,8 +773,8 @@ export class Game {
     this.me.hold = this.me.holdE = 0
     vibrate(200)
     releaseLock()
-    this.hud.out(o, () => this.send('back'))
-    this.platform.died?.(this)
+    this.hud.out(o, () => this.platform.mayReturn() && this.send('back'))
+    this.platform.died?.(o)
   }
   e_backin(b) {
     this.me.st = 'play'
@@ -872,6 +878,7 @@ export class Game {
       audio.play('hole', { at: v, gain: 1 })
       this.later(3.2, () => {
         this.hole = null
+        this.fx.showHole(0, 0, 0, 0, 0)
         audio.play('boom', { at: v2.set(u.x, 1, u.z), gain: 0.9 })
         this.fx.ring(v2.set(u.x, 1.4, u.z), 6, '#b98bff', 0.5)
         this.things.bump(u.x, 0.8, u.z, 7, 11)
@@ -1312,7 +1319,7 @@ export class Game {
       const c = i % 2 ? [0.7, 0.45, 1] : [1, 0.7, 0.35]
       this.fx.emit(h.x + Math.sin(a) * (2.8 - r), 1.4, h.z + Math.cos(a) * (2.8 - r), -Math.sin(a) * 2.2, 0, -Math.cos(a) * 2.2, ...c, 0.9, 0.24, 0.4, 0)
     }
-    this.fx.emit(h.x, 1.4, h.z, 0, 0, 0, 0.02, 0, 0.05, 1, 1.7, 0.08, 0)
+    this.fx.showHole(h.x, 1.4, h.z, Math.min(1, (3.2 - h.t) * 3, h.t * 5), this.time)
     for (const t of this.things.list.values()) {
       if (!t.b || t.st === 'fixed' || t.d.cls === 'huge') continue
       const dx = h.x - t.p.x

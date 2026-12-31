@@ -162,7 +162,7 @@ export function init() {
     quiet(() => SDK.game.registerFeature?.('emotes'))
     quiet(() => SDK.game.registerFeature?.('walks'))
     quiet(() => SDK.leaderboard?.define?.(BOARDS))
-    quiet(() => SDK.ads?.declareScreens?.({ menu: {}, results: {}, panel: {}, gameplay: {} })) // gameplay banners stay off
+    quiet(() => SDK.ads?.declareScreens?.({ results: {}, panel: {}, gameplay: {} })) // gameplay banners stay off
     quiet(() => unsubscribers.push(SDK.ads?.onBreakStart?.(() => ((inBreak = true), emit(breakListeners, true))), SDK.ads?.onBreakEnd?.(() => ((inBreak = false), emit(breakListeners, false)))))
     quiet(() => unsubscribers.push(SDK.chat?.onMessage?.((m) => emit(chatListeners, m, SDK.chat.bubbleText?.(m) ?? m.text, SDK.chat.bubbleSeconds ?? 4))))
     SDK.game.loadingStep(`Loading ${GAME_TITLE}`)
@@ -203,7 +203,7 @@ export function init() {
         if (event === 'respawn_request') emit(respawnListeners)
         else if (event === 'play_emote' && data) emit(emoteListeners, String(data), true)
         else if (event === 'stop_emote') emit(emoteListeners, '', false)
-        else if (event === 'pointer_lock' || event === 'pointerlock_change') emit(lockListeners, data)
+        else if (event === 'pointer_lock_changed') emit(lockListeners, data === true || data === 'true')
       }),
     )
 
@@ -406,6 +406,14 @@ export const avatarPlatform = {
   get apiUrl() {
     return boxityEnv().apiUrl
   },
+  // The walk somebody chose on Bloxity: { id, name, clip } or null for the game's own.
+  walkFor: async (id) => {
+    try {
+      return (await sdk()?.avatar.getWalkById?.(id)) ?? null
+    } catch {
+      return null
+    }
+  },
 }
 export async function friendIds() {
   try {
@@ -463,6 +471,12 @@ export async function watchRevive() {
 export async function watchItem(id) {
   const r = await Promise.resolve(quiet(() => sdk()?.videoRewards?.watchItem?.(id))).catch(() => null)
   return r ?? { status: 'error' }
+}
+// A rewarded video for one of our own rewards (placement: lowercase, digits, hyphens). Resolves to the
+// token for the server, or null when no video counted.
+export async function watchReward(placement) {
+  const r = await Promise.resolve(quiet(() => sdk()?.ads?.showRewarded?.(placement))).catch(() => null)
+  return r?.status === 'completed' && r.rewardToken ? r.rewardToken : null
 }
 // Bloxity decides how often the offer popup may show; true counts as one shown.
 export async function takePopupTurn() {
