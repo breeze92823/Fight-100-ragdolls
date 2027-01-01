@@ -9,7 +9,8 @@ const server = fileURLToPath(new URL('../../Fight-100-ragdolls-backend/src/share
 
 export function sharedHash(dir) {
   const h = createHash('sha256')
-  for (const f of readdirSync(dir).filter((f) => f.endsWith('.js')).sort()) h.update(f + '\n' + readFileSync(dir + f, 'utf8').replace(/\r\n/g, '\n'))
+  // With the folders inside it, or a copy of a map edited by hand would go unnoticed
+  for (const f of readdirSync(dir, { recursive: true }).map((f) => f.replaceAll('\\', '/')).filter((f) => f.endsWith('.js')).sort()) h.update(f + '\n' + readFileSync(dir + f, 'utf8').replace(/\r\n/g, '\n'))
   return h.digest('hex')
 }
 

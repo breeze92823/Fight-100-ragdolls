@@ -1,12 +1,12 @@
 // Boot: Bloxity SDK -> renderer -> physics -> the hub -> a server (or this browser) -> loop. The
-// restaurant is built in slices while the player is already in the hub.
+// first map is built in slices while the player is already in the hub.
 import './ui/style.css'
 import * as bloxity from './bloxity.js'
 import * as audio from './audio/audio.js'
 import { player, createPlayerBody, interpolate, placePlayer } from './player.js'
 import { getYaw, setCameraSensitivity, update as updateCamera } from './camera.js'
 import { COARSE_POINTER, DEV_SERVER, HUB_BOARDS, REDUCED_MOTION, START_MODE } from './config.js'
-import { addBox as fixedBox, initPhysics, stepPhysics } from './engine/physics.js'
+import { addBox as fixedBox, G, initPhysics, stepPhysics, world } from './engine/physics.js'
 import { View } from './engine/view.js'
 import { Game } from './game/game.js'
 import { Guide } from './game/guide.js'
@@ -14,7 +14,9 @@ import { Net } from './game/net.js'
 import { Session } from './game/session.js'
 import { action, clearInput, install as installInput, inputState, onAction, releaseLock, requestLock, setHubLock } from './input.js'
 import { isFirstPerson, onModeChanged, setMode, toggleMode } from './modes.js'
-import { CEILING, footprint, GYM, RESTAURANT, wallBoxes } from './shared/layout.js'
+import { CEILING, footprint, FREE_GAPS, wallBoxes } from './shared/geo.js'
+import { GYM } from './shared/maps/gym.js'
+import { MAP_DATA } from './shared/maps/index.js'
 import { PRICES } from './shared/balance.js'
 import { WEAPONS } from './shared/economy.js'
 import { BOARD_TITLES } from './world/hubSigns.js'
@@ -25,10 +27,13 @@ import { installTouch } from './touch.js'
 import { Door } from './ui/door.js'
 import { el, time as clock } from './ui/dom.js'
 import { Hud } from './ui/hud.js'
+import { newsDue, newsSeen } from './ui/news.js'
 import { Windows } from './ui/windows.js'
 import { createVideos } from './game/videos.js'
 import { hubSteps } from './world/hub.js'
-import { restaurantSteps } from './world/restaurant.js'
+import { mapSteps } from './world/build.js'
+import { LOOKS } from './world/looks.js'
+import { GYM_LOOK } from './world/restaurant.js'
 
 const boot = document.getElementById('boot')
 const bar = boot.querySelector('i')
@@ -43,32 +48,58 @@ bloxity.init()
 audio.initAudio()
 say('Opening the garage', 0.15)
 const gym = import.meta.env.DEV && location.search.includes('gym')
-const layout = gym ? GYM : RESTAURANT // where the fights are
 const physics = initPhysics()
 await Promise.race([Promise.all(['900 40px Mont', '800 20px Mont', '600 20px Fred'].map((f) => document.fonts.load(f))), new Promise((r) => setTimeout(r, 2000))]).catch(() => {})
-const view = new View(bloxity.settings.graphics_quality, layout)
+const view = new View(bloxity.settings.graphics_quality)
 say('Heating the grill', 0.4)
 await nextFrame()
 await physics
 // --- Places: scene, walls to bump into, camera, controls and HUD of the hub and of the fight -----------------
-const LAYOUTS = gym ? { gym: GYM } : { hub: HUB, restaurant: RESTAURANT }
+// A place is the hub, or one floor of a map. Its id is the layout's. Two are in memory at most: the hub
+// and the map that is played, or that will probably be played next.
+const PLACES = new Map(gym ? [['gym', { L: GYM.floors[0], map: GYM, look: GYM_LOOK }]] : Object.values(MAP_DATA).flatMap((map) => map.floors.map((L, i) => [L.id, { L, map, look: LOOKS[map.id][i] }])))
+if (!gym) PLACES.set('hub', { L: HUB })
 const solids = {}
 const modeOf = { hub: 'character', fight: START_MODE } // the last camera chosen in each
 if (!gym) view.addPlace('hub', hubSteps, HUB)
-view.addPlace(layout.id, restaurantSteps, layout)
+let next = '' // the map that is being built, or is ready
+function prepare(id) {
+  if (next === id || id === 'hub' || !PLACES.has(id)) return
+  const was = next
+  next = id
+  if (was && view.shown !== was) drop(was)
+  const { L, look } = PLACES.get(id)
+  view.addPlace(id, (group) => mapSteps(group, L, look), L)
+}
+function drop(id) {
+  view.dropPlace(id)
+  for (const c of solids[id] ?? []) world.removeCollider(c, false)
+  delete solids[id]
+}
+prepare(gym ? 'gym' : 'restaurant')
 view.finish(gym ? 'gym' : 'hub')
-let restaurantReady
-const ready = new Promise((r) => (restaurantReady = r))
-view.onBuilt = (id) => id === layout.id && (view.warmUp(), restaurantReady())
-if (gym) restaurantReady()
+view.onBuilt = (id) => id === next && view.warmUp()
+// Waits behind the closed door until the map is there. The frame loop builds it, faster while we wait.
+const built = async (id) => {
+  prepare(id)
+  while (!view.isBuilt(id)) await new Promise((r) => setTimeout(r, 8))
+}
 function enterPlace(id) {
-  if (!LAYOUTS[id]) return
-  const L = (game.layout = LAYOUTS[id])
+  if (!PLACES.has(id)) return
+  const { L, map } = PLACES.get(id)
+  game.layout = L
+  game.map = map ?? null
+  game.things.main = L.main ?? L.rooms[0].id
+  view.fx.floorY = L.floorY
+  view.fx.noFloor = L.drop ? (x, z) => !L.roomAt(x, z) : null
+  prepare(id)
   const hub = (game.peace = id === 'hub')
   if (view.shown !== id) {
     if (!door.closed) door.snap(), setTimeout(() => !traveling && door.open(), 120)
+    const was = view.shown
     view.shown = id
     view.showPlace(id)
+    if (was && was !== 'hub' && was !== next) drop(was)
     solids[id] ??= buildColliders(L)
     for (const k in solids) for (const c of solids[k]) c.setEnabled(k === id)
     clearInput()
@@ -97,6 +128,32 @@ let traveling = false
 let arrived = null
 let onPad = true
 let padT = 0
+// Where a journey leads: the chosen map, the one of a fight that is joined, or the one on our door.
+function mapOf(type, data) {
+  const map = data.map ?? (type === 'go' ? game.board.f.find((f) => f.id === data.fight)?.map : game.board.b.find((b) => b.who.includes(game.id))?.map)
+  return MAP_DATA[map]?.floors[0].id ?? next
+}
+const floorId = (i) => game.map?.floors[i]?.id ?? next
+async function ride(to) {
+  if (traveling) return
+  traveling = true
+  windows.close()
+  player.frozen = true
+  clearInput()
+  audio.play('shutter', { gain: 0.8, group: 'ui' })
+  const id = floorId(to)
+  const here = new Promise((r) => (arrived = r))
+  await Promise.all([door.close(`FLOOR ${to + 1}  ${game.map.floors[to].name ?? ''}`), built(id)])
+  audio.play('hover', { gain: 0.6, group: 'ui' })
+  await Promise.race([here, new Promise((r) => setTimeout(r, 6000))])
+  arrived = null
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+  door.open()
+  audio.play('ringring', { gain: 0.5, group: 'ui' })
+  traveling = false
+  player.frozen = windows.isOpen || game.me.st !== 'play'
+  if (inputState.device === 'mouse') requestLock()
+}
 async function travel(type, data = {}, text = '') {
   // home leaves a fight; everything else leaves the hub. No type: the server moves us by itself.
   if (traveling || (type === 'home') === game.peace) return
@@ -106,7 +163,7 @@ async function travel(type, data = {}, text = '') {
   clearInput()
   audio.play('shutter', { gain: 0.8, group: 'ui' })
   const here = new Promise((r) => (arrived = r))
-  await Promise.all([door.close(text), type === 'home' ? null : ready])
+  await Promise.all([door.close(text), type === 'home' ? null : built(mapOf(type, data))])
   if (type) session.send(type, data)
   await Promise.race([here, new Promise((r) => setTimeout(r, 6000))])
   arrived = null
@@ -164,6 +221,9 @@ const platform = {
     if (why === 'slow') hud.toast('The door is free again for others.')
   },
   stood: () => (onPad = true),
+  // The lift: the next floor is built while the team still walks there, then the doors shut for the ride.
+  soon: (to) => prepare(floorId(to)),
+  ride: (to) => ride(to),
   board: (b) => {
     // The list of fights in the start window follows the server, but only when it really changed.
     const f = JSON.stringify(b.f)
@@ -206,6 +266,12 @@ const windows = new Windows(game, {
     hold('window', true)
   },
   friends: () => new Set(net?.friends ?? []),
+  // A map from the news: straight to its players and difficulty
+  playMap: (map) => {
+    windows.close()
+    play()
+    if (windows.open_ === 'start') windows.starter.go({ map, page: 'setup' })
+  },
   join: (fight) => travel('go', { fight }),
   begin: (c) => {
     if (c.size === 1) return travel('start', c)
@@ -356,7 +422,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) clearInput()
 })
 bloxity.onPointerLock((on) => !on && releaseLock())
-bloxity.onRespawnRequest(() => (game.me.st === 'out' ? platform.mayReturn() && session.send('back') : game.peace ? session.send('reset') : placePlayer(layout.spawn.x, 0.02, layout.spawn.z, layout.spawn.a)))
+bloxity.onRespawnRequest(() => (game.me.st === 'out' ? platform.mayReturn() && session.send('back') : game.peace ? session.send('reset') : placePlayer(game.layout.spawn.x, 0.02, game.layout.spawn.z, game.layout.spawn.a)))
 bloxity.onEmote((id, on) => session.send('emote', { id, on }))
 bloxity.onChat((m, text, seconds) => {
   // Which player said it: by account, then by name
@@ -462,8 +528,10 @@ view.renderer.setAnimationLoop((now) => {
     started = true
     signals()
   }
-  // The restaurant grows a little every frame; faster while somebody waits at the door.
-  if (frames > 12 && !view.isBuilt(layout.id)) view.buildSome(traveling ? 40 : 3)
+  // What is new, once, when the player stands in the hub and nothing else is going on
+  if (frames > 60 && frames % 20 === 0 && !gym && game.peace && game.profile && !traveling && !holds.size && !windows.isOpen && !hud.hub.isWaiting && newsDue()) newsSeen(), windows.open('news')
+  // The map grows a little every frame; faster while somebody waits at the door.
+  if (frames > 12 && !view.isBuilt(next)) view.buildSome(traveling ? 40 : 3)
 })
 function tick(dt) {
   const dx = inputState.look.dx
@@ -511,12 +579,16 @@ function buildColliders(L) {
   const addBox = (...b) => all.push(fixedBox(...b))
   const top = L.height ?? CEILING
   const [x0, z0, x1, z1] = L.bounds
-  addBox(x0 - 4, -1, z0 - 4, x1 + 4, 0, z1 + 4)
+  // High up in the tower there is no ground outside.
+  if (L.drop) for (const r of L.rooms) addBox(r.x0 - 0.1, -1, r.z0 - 0.1, r.x1 + 0.1, 0, r.z1 + 0.1)
+  else addBox(x0 - 4, -1, z0 - 4, x1 + 4, 0, z1 + 4)
   addBox(x0 - 4, top, z0 - 4, x1 + 4, top + 1, z1 + 4)
   for (const w of L.walls) for (const b of wallBoxes(w, top)) addBox(...b)
+  // Over the low walls of a roof things and ragdolls fly out, players do not.
+  for (const w of L.walls) if (w.h) all.push(w.axis === 'x' ? fixedBox(w.a, 0, w.at - 0.06, w.b, top, w.at + 0.06) : fixedBox(w.at - 0.06, 0, w.a, w.at + 0.06, top, w.b)), all.at(-1).setCollisionGroups(G.RAIL)
   // Glass, blinds and closed doors in the openings; the serving pass stays open for flying plates.
   for (const w of L.walls) for (const [a, b, kind, sill, lid] of w.gaps) {
-    if (kind === 'door' || kind === 'pass') continue
+    if (FREE_GAPS.includes(kind)) continue
     w.axis === 'x' ? addBox(a, sill, w.at - 0.05, b, lid, w.at + 0.05) : addBox(w.at - 0.05, sill, a, w.at + 0.05, lid, b)
   }
   for (const f of L.fix) {
@@ -545,11 +617,8 @@ function buildColliders(L) {
     else if (f.t === 'pallet') addBox(f.x - f.w / 2, 0, f.z - f.d / 2, f.x + f.w / 2, f.h, f.z + f.d / 2)
     else if (f.t === 'frack' || f.t === 'rack') addBox(f.x - f.w / 2, 0.4, f.z - f.d / 2, f.x + f.w / 2, 0.42, f.z + f.d / 2)
   }
-  if (L.id === 'restaurant') {
-    addBox(20, 0, -7, 27, 0.6, 17)
-    addBox(19.35, 0, -7, 20, 0.3, 17)
-    addBox(26.6, 0, -7, 27, CEILING, 17)
-  }
+  for (const [x0, z0, x1, z1, h, fix] of L.raised ?? []) if (!fix) addBox(x0, 0, z0, x1, h, z1)
+  for (const b of L.blocks ?? []) addBox(...b)
   return all
 }
 void PRICES, action, getYaw, view.stats

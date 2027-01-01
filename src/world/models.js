@@ -47,6 +47,25 @@ const burger = (k, y = 0, s = 1) =>
     k.lathe([[0, 0], [0.205, 0], [0.215, 0.03], [0.17, 0.11], [0.09, 0.15], [0, 0.16]], '#e6a94f', { y: 0.18, seg: 18, gloss: 0.5 })
     for (let i = 0; i < 9; i++) k.ball(0.012, '#fff0cf', { x: Math.sin(i * 2.4) * 0.03 * (1 + i * 0.45), z: Math.cos(i * 2.4) * 0.03 * (1 + i * 0.45), y: 0.332 - i * i * 0.0009, s: [1, 0.6, 1.6], seg: 5 })
   }, s)
+const pencilOf = (k, h) => {
+  k.cyl(0.045, 0.045, h - 0.24, '#ffc531', { y: 0.1 + (h - 0.24) / 2, seg: 6, ...S })
+  k.cyl(0.047, 0.047, 0.05, STEEL, { y: 0.085, seg: 12, ...M }), k.cyl(0.044, 0.044, 0.06, '#ff8ea8', { y: 0.03, seg: 12 })
+  k.cone(0.045, 0.14, '#f0d3a0', { y: h - 0.07, seg: 6 }), k.cone(0.016, 0.05, DARK, { y: h - 0.022, seg: 6 })
+}
+const flask = (k, c) => {
+  k.lathe([[0, 0], [0.066, 0], [0.068, 0.012], [0.05, 0.08], [0, 0.082]], c, { seg: 14, gloss: 1, glow: 0.35 })
+  k.lathe([[0.07, 0], [0.072, 0.012], [0.024, 0.16], [0.02, 0.24], [0.027, 0.25]], GLASS, { seg: 14, gloss: 1, clear: true })
+  k.cyl(0.022, 0.018, 0.03, '#b5793f', { y: 0.25, seg: 8 })
+}
+const cup = (k) => {
+  k.cyl(0.07, 0.08, 0.05, DWOOD, { y: 0.025, seg: 12, ...S }), k.cyl(0.014, 0.02, 0.1, GOLD, { y: 0.1, seg: 8, gloss: 1 })
+  k.lathe([[0.02, 0], [0.06, 0.05], [0.075, 0.15], [0, 0.15]], GOLD, { y: 0.14, seg: 14, gloss: 1 })
+  for (const s of [-1, 1]) k.ring(0.035, 0.008, GOLD, { x: s * 0.085, y: 0.23, seg: 10, ts: 4, gloss: 1 })
+}
+const carton = (k) => {
+  k.box(0.09, 0.17, 0.09, WHITE, { y: 0.085, r: 0.004, ...S }), k.box(0.092, 0.06, 0.092, '#58b0e8', { y: 0.06, r: 0.004 })
+  k.box(0.09, 0.05, 0.05, WHITE, { y: 0.19, r: 0.004 }), k.box(0.09, 0.03, 0.01, '#58b0e8', { y: 0.225 })
+}
 const guitarBody = (k, color, len, neckL) => {
   k.ball(0.17, color, { y: 0.17, s: [1.12, 1, 0.3], gloss: 0.8, seg: 14 })
   k.ball(0.14, color, { y: 0.38, s: [1.05, 0.95, 0.36], gloss: 0.8, seg: 14 })
@@ -627,6 +646,430 @@ const B = {
     const c = ['#c99a63', '#d8302c', '#3f9b2f', '#2f8cff', '#e8cf9d']
     for (let i = 0; i < 9; i++) k.box(0.36, 0.28 + (i % 3) * 0.06, 0.42, c[(i * 2) % 5], { y: [0.29, 0.89, 1.49][i % 3], z: -0.78 + Math.floor(i / 3) * 0.76, ry: (i % 2) * 0.12, r: 0.012 })
   },
+  // --- Infinity Tower
+  stanchion(k) {
+    k.cyl(0.15, 0.16, 0.04, GOLD, { y: 0.02, seg: 16, ...M }), k.cyl(0.028, 0.028, 0.9, GOLD, { y: 0.48, seg: 10, ...M }), k.ball(0.05, GOLD, { y: 0.95, seg: 10, gloss: 1 })
+    for (let i = 0; i < 4; i++) k.ring(0.05, 0.022, '#a3122a', { y: 0.84 - i * 0.045, rx: H, seg: 12, ts: 5 })
+  },
+  gate(k) {
+    for (const s of [-1, 1]) k.box(0.12, 2.1, 0.38, '#dfe6ee', { x: s * 0.49, y: 1.05, r: 0.03, ...S }), k.box(0.02, 1.5, 0.05, '#6bff9a', { x: s * 0.425, y: 1.1, glow: 0.9 })
+    k.box(1.1, 0.18, 0.38, '#dfe6ee', { y: 2.0, r: 0.03, ...S }), k.box(0.5, 0.1, 0.02, '#ff4d5e', { y: 2.0, z: 0.2, glow: 0.8 })
+  },
+  parcel(k) {
+    k.box(0.42, 0.34, 0.36, '#c99a63', { y: 0.17, r: 0.01 }), k.box(0.425, 0.345, 0.05, '#e8cf9d', { y: 0.17, r: 0.004 }), k.box(0.14, 0.004, 0.1, WHITE, { x: 0.1, y: 0.343, z: 0.1 })
+    k.box(0.06, 0.06, 0.004, RED, { x: -0.1, y: 0.2, z: 0.182 })
+  },
+  mailsack(k) {
+    k.ball(0.3, '#8a9a6a', { y: 0.3, s: [1, 1.05, 1], seg: 12 }), k.ball(0.2, '#8a9a6a', { y: 0.58, s: [1, 1, 1], seg: 10 }), k.ring(0.1, 0.03, '#d9b779', { y: 0.72, rx: H, seg: 12 })
+    for (let j = 0; j < 4; j++) k.box(0.16, 0.11, 0.008, WHITE, { x: Math.sin(j * 1.7) * 0.06, y: 0.79, z: Math.cos(j * 1.7) * 0.06, ry: j, rz: 0.3 * (j - 1.5) })
+  },
+  luggagetrolley(k) {
+    k.box(0.68, 0.06, 1.08, '#8f1f2a', { y: 0.24, r: 0.015, ...S }), k.box(0.7, 0.04, 1.1, GOLD, { y: 0.2, ...M })
+    for (const x of [-0.31, 0.31]) for (const z of [-0.5, 0.5]) k.cyl(0.02, 0.02, 1.1, GOLD, { x, y: 0.8, z, seg: 8, ...M }), k.cyl(0.08, 0.08, 0.05, DARK, { x, y: 0.09, z, rz: H, seg: 10 })
+    for (const x of [-0.31, 0.31]) k.ring(0.5, 0.02, GOLD, { x, y: 1.34, ry: H, arc: PI, seg: 16, s: [1, 0.62, 1], ...M })
+    k.rod([-0.31, 1.65, 0], [0.31, 1.65, 0], 0.02, GOLD, M)
+  },
+  statue(k) {
+    const C = '#e6e0d2'
+    k.box(0.9, 0.5, 0.9, '#7d8894', { y: 0.25, r: 0.03, ...S }), k.box(0.5, 0.14, 0.02, GOLD, { y: 0.28, z: 0.455, ...M })
+    for (const q of [-1, 1]) k.cyl(0.1, 0.12, 0.62, C, { x: q * 0.13, y: 0.8, seg: 10, ...S })
+    k.box(0.5, 0.6, 0.3, C, { y: 1.38, r: 0.1, ...S }), k.ball(0.2, C, { y: 1.92, seg: 12, ...S })
+    k.rod([0.26, 1.58, 0], [0.5, 2.1, 0.05], 0.08, C, S), k.rod([-0.26, 1.58, 0], [-0.4, 1.2, 0.22], 0.08, C, S), k.ball(0.14, GOLD, { x: 0.5, y: 2.2, z: 0.05, seg: 10, gloss: 1 })
+  },
+  statuehead(k) {
+    k.ball(0.18, '#e6e0d2', { y: 0.24, seg: 12, ...S }), k.cyl(0.08, 0.1, 0.1, '#e6e0d2', { y: 0.05, seg: 10 }), k.cone(0.03, 0.08, '#d8d1c0', { y: 0.23, z: 0.19, rx: H, seg: 5 })
+  },
+  statuearm(k) {
+    k.cyl(0.07, 0.08, 0.5, '#e6e0d2', { y: 0.28, seg: 9, ...S }), k.ball(0.1, '#e6e0d2', { y: 0.62, s: [1, 1.2, 0.8], seg: 8 })
+  },
+  chandelier(k) {
+    k.cyl(0.04, 0.04, 0.5, GOLD, { y: 0.74, seg: 8, ...M }), k.ring(0.7, 0.035, GOLD, { y: 0.45, rx: H, seg: 22, ts: 5, ...M }), k.ring(0.4, 0.03, GOLD, { y: 0.7, rx: H, seg: 16, ts: 5, ...M })
+    const n = detail.low ? 5 : 8
+    for (let j = 0; j < n; j++) { const a = (j / n) * 6.283; k.rod([0, 0.62, 0], [Math.sin(a) * 0.7, 0.45, Math.cos(a) * 0.7], 0.014, GOLD, M), k.cone(0.03, 0.12, '#fff3c0', { x: Math.sin(a) * 0.7, y: 0.56, z: Math.cos(a) * 0.7, seg: 6, glow: 1 }), k.cone(0.04, 0.2, '#dff3ff', { x: Math.sin(a) * 0.7, y: 0.32, z: Math.cos(a) * 0.7, rx: PI, seg: 4, gloss: 1, glow: 0.3 }) }
+    k.cone(0.14, 0.34, '#dff3ff', { y: 0.2, rx: PI, seg: 6, gloss: 1, glow: 0.3 })
+  },
+  crystal(k) {
+    k.cone(0.045, 0.14, '#dff3ff', { y: 0.16, seg: 5, gloss: 1, glow: 0.2 }), k.cone(0.045, 0.1, '#dff3ff', { y: 0.045, rx: PI, seg: 5, gloss: 1, glow: 0.2 })
+  },
+  pckeys(k) {
+    k.box(0.46, 0.025, 0.17, '#dfe3ea', { y: 0.013, r: 0.008, ...S })
+    if (detail.low) return k.box(0.42, 0.012, 0.13, '#8b97a5', { y: 0.03 })
+    for (let r = 0; r < 4; r++) k.box(0.42, 0.012, 0.028, '#8b97a5', { y: 0.031, z: -0.055 + r * 0.037, r: 0.003 })
+    for (const [x, z, c] of [[-0.18, -0.055, '#ff7a4d'], [0.19, 0.056, '#4f9be0'], [0.05, 0.056, WHITE]]) k.box(c === WHITE ? 0.16 : 0.04, 0.014, 0.03, c, { x, y: 0.033, z, r: 0.003 })
+  },
+  laptop(k) {
+    k.box(0.36, 0.018, 0.25, '#aab4c0', { y: 0.01, r: 0.006, ...M }), k.box(0.3, 0.004, 0.12, DARK, { y: 0.021, z: -0.02 })
+    k.box(0.36, 0.24, 0.014, '#aab4c0', { y: 0.135, z: -0.125, rx: -0.16, r: 0.006, ...M }), k.box(0.32, 0.2, 0.004, '#4fb4ff', { y: 0.137, z: -0.115, rx: -0.16, glow: 0.7 })
+  },
+  stapler(k) {
+    k.box(0.05, 0.014, 0.2, DARK, { y: 0.008, r: 0.005 }), k.box(0.045, 0.03, 0.19, RED, { y: 0.05, rx: -0.07, r: 0.01, ...S }), k.box(0.04, 0.03, 0.05, DARK, { y: 0.026, z: -0.07 })
+  },
+  watercooler(k) {
+    k.box(0.4, 0.85, 0.4, WHITE, { y: 0.43, r: 0.03, ...S }), k.box(0.28, 0.2, 0.02, DARK, { y: 0.66, z: 0.2 })
+    for (const [x, c] of [[-0.06, '#2f8cff'], [0.06, RED]]) k.box(0.04, 0.05, 0.05, c, { x, y: 0.7, z: 0.22, r: 0.008 })
+    k.cyl(0.15, 0.15, 0.34, '#8fd6ff', { y: 1.08, seg: 16, gloss: 1, glow: 0.15 }), k.ball(0.15, '#8fd6ff', { y: 1.25, s: [1, 0.5, 1], seg: 14, gloss: 1 }), k.cyl(0.05, 0.05, 0.08, '#58b0e8', { y: 0.88, seg: 10 })
+  },
+  waterbottle(k) {
+    k.cyl(0.14, 0.14, 0.34, '#8fd6ff', { y: 0.18, seg: 14, gloss: 1, glow: 0.15 }), k.ball(0.14, '#8fd6ff', { y: 0.35, s: [1, 0.5, 1], seg: 12, gloss: 1 }), k.cyl(0.045, 0.045, 0.1, '#58b0e8', { y: 0.46, seg: 10 })
+  },
+  copier(k) {
+    k.box(1.1, 0.78, 0.75, '#dfe3ea', { y: 0.39, r: 0.025, ...S }), k.box(1.12, 0.1, 0.77, '#aab4c0', { y: 0.83, r: 0.015, ...S }), k.box(0.9, 0.05, 0.6, '#8b97a5', { x: -0.05, y: 0.93, r: 0.02, ...S })
+    k.box(0.9, 0.012, 0.03, '#b8ffcf', { x: -0.05, y: 0.895, z: 0.33, glow: 1 }), k.box(0.28, 0.06, 0.24, DARK, { x: 0.42, y: 0.92, z: 0.2, rx: 0.25, r: 0.01 }), k.box(0.14, 0.02, 0.1, '#4fb4ff', { x: 0.42, y: 0.955, z: 0.2, rx: 0.25, glow: 0.7 })
+    k.box(0.3, 0.03, 0.5, '#aab4c0', { x: 0.66, y: 0.6, rz: 0.2 }), k.box(0.24, 0.02, 0.34, WHITE, { x: 0.66, y: 0.625, rz: 0.2 })
+    for (const y of [0.2, 0.46]) k.box(0.9, 0.2, 0.02, '#cfd6df', { y, z: 0.38, r: 0.01 }), k.box(0.26, 0.03, 0.03, DARK, { y: y + 0.04, z: 0.39 })
+  },
+  cubewall(k) {
+    k.box(3.3, 1.3, 0.05, '#6f8fb5', { y: 0.78, r: 0.01 })
+    for (const x of [-1.67, 0, 1.67]) k.box(0.05, 1.5, 0.08, '#aab4c0', { x, y: 0.75, ...S })
+    for (const y of [1.45, 0.12]) k.box(3.4, 0.05, 0.08, '#aab4c0', { y, ...S })
+    if (!detail.low) for (const q of [-1, 1]) for (const [x, y, c] of [[-1.2, 1.1, '#ffd23d'], [-0.9, 1.2, '#ff8ed0'], [-0.5, 1.05, '#9fe08a'], [0.7, 1.15, '#ffd23d'], [1.3, 1.1, WHITE]]) k.box(0.13, 0.13, 0.004, c, { x: x * q, y, z: q * 0.028, rz: 0.1 * (x > 0 ? 1 : -1) })
+  },
+  panelpiece(k) {
+    k.box(0.68, 1.08, 0.045, '#6f8fb5', { y: 0.55, r: 0.01 }), k.box(0.7, 0.04, 0.06, '#aab4c0', { y: 1.08, ...S })
+  },
+  coffeemachine(k) {
+    k.box(0.34, 0.12, 0.4, DARK, { y: 0.06, r: 0.015, ...S }), k.box(0.34, 0.5, 0.16, '#b0222d', { y: 0.25, z: -0.11, r: 0.02, ...M }), k.box(0.34, 0.14, 0.38, '#b0222d', { y: 0.43, r: 0.02, ...M })
+    k.cyl(0.03, 0.02, 0.06, STEEL, { y: 0.34, z: 0.06, seg: 8, ...M }), k.cyl(0.045, 0.035, 0.08, WHITE, { y: 0.16, z: 0.06, seg: 10 })
+    for (const x of [-0.08, 0, 0.08]) k.cyl(0.016, 0.016, 0.01, x ? '#6bff9a' : '#ffd23d', { x, y: 0.44, z: 0.195, rx: H, seg: 8, glow: 0.8 })
+  },
+  serverrack(k) {
+    k.box(0.78, 2.1, 0.96, '#1d222e', { y: 1.05, r: 0.012, ...S })
+    const n = detail.low ? 4 : 8
+    for (const q of [-1, 1]) for (let j = 0; j < n; j++) k.box(0.02, 1.7 / n - 0.03, 0.84, '#39424e', { x: q * 0.39, y: 0.22 + (j + 0.5) * (1.72 / n), ...S }), k.box(0.01, 0.03, 0.3, ['#4fb4ff', '#6bff9a', '#4fb4ff', '#ffb03d'][j % 4], { x: q * 0.402, y: 0.22 + (j + 0.5) * (1.72 / n), z: -0.2, glow: 1 }), detail.low || k.box(0.01, 0.03, 0.05, '#6bff9a', { x: q * 0.402, y: 0.22 + (j + 0.5) * (1.72 / n), z: 0.3, glow: 1 })
+  },
+  serverunit(k) {
+    k.box(0.5, 0.15, 0.6, '#39424e', { y: 0.08, r: 0.008, ...S }), k.box(0.4, 0.03, 0.01, '#4fb4ff', { y: 0.1, z: 0.302, glow: 1 })
+    for (const x of [-0.2, 0.2]) k.box(0.03, 0.1, 0.04, STEEL, { x, y: 0.08, z: 0.31, ...M })
+  },
+  battery(k) {
+    k.box(0.36, 0.24, 0.22, '#2f3a4a', { y: 0.12, r: 0.015, ...S }), k.box(0.365, 0.08, 0.225, '#ffd23d', { y: 0.14 })
+    for (const [x, c] of [[-0.1, RED], [0.1, '#2f8cff']]) k.cyl(0.03, 0.03, 0.05, c, { x, y: 0.265, seg: 10, ...M })
+    k.box(0.05, 0.07, 0.004, DARK, { y: 0.14, z: 0.114, rz: 0.4 })
+  },
+  robot(k) {
+    k.cyl(0.24, 0.25, 0.12, WHITE, { y: 0.08, seg: 24, ...M }), k.cyl(0.18, 0.18, 0.02, DARK, { y: 0.145, seg: 20, ...M }), k.cyl(0.05, 0.05, 0.04, '#4fb4ff', { y: 0.16, seg: 12, glow: 1 })
+    for (const q of [-1, 1]) k.cyl(0.03, 0.03, 0.01, '#4fb4ff', { x: q * 0.06, y: 0.1, z: 0.245, rx: H, seg: 10, glow: 1 }), k.cyl(0.05, 0.05, 0.03, DARK, { x: q * 0.2, y: 0.04, rz: H, seg: 10 })
+  },
+  wheel(k) {
+    k.cyl(0.07, 0.07, 0.04, DARK, { y: 0.07, rx: H, seg: 14 }), k.cyl(0.035, 0.035, 0.045, STEEL, { y: 0.07, rx: H, seg: 10, ...M })
+  },
+  drone(k) {
+    k.box(0.16, 0.07, 0.2, '#ff7a3d', { y: 0.07, r: 0.025, ...M }), k.ball(0.03, DARK, { y: 0.06, z: 0.11, seg: 8, gloss: 1 })
+    for (const x of [-1, 1]) for (const z of [-1, 1]) k.rod([x * 0.05, 0.08, z * 0.06], [x * 0.18, 0.1, z * 0.18], 0.012, DARK), k.cyl(0.085, 0.085, 0.008, '#aab4c0', { x: x * 0.18, y: 0.13, z: z * 0.18, seg: 14, ...M })
+  },
+  rotor(k) {
+    k.box(0.045, 0.3, 0.008, '#aab4c0', { y: 0.16, rz: 0, r: 0.003, ...M })
+  },
+  coolant(k) {
+    k.cyl(0.11, 0.11, 0.46, '#58c8ff', { y: 0.25, seg: 16, ...M }), k.ball(0.11, '#58c8ff', { y: 0.48, s: [1, 0.6, 1], seg: 14, ...M }), k.cyl(0.03, 0.03, 0.06, STEEL, { y: 0.56, seg: 8, ...M })
+    k.cyl(0.113, 0.113, 0.08, WHITE, { y: 0.28, seg: 16 }), k.ring(0.04, 0.01, RED, { y: 0.59, rx: H, seg: 10 })
+  },
+  floppy(k) {
+    k.box(0.36, 0.36, 0.022, '#2f4fd0', { y: 0.18, r: 0.01, ...S }), k.box(0.2, 0.1, 0.026, STEEL, { y: 0.06, ...M }), k.box(0.26, 0.14, 0.026, WHITE, { y: 0.27 })
+  },
+  pillow(k) {
+    k.box(0.54, 0.14, 0.37, WHITE, { y: 0.08, r: 0.065 }), k.box(0.545, 0.03, 0.375, '#cfe0f5', { y: 0.08, r: 0.012 })
+  },
+  mattress(k) {
+    k.box(1.88, 0.22, 1.98, '#f4f0e6', { y: 0.12, r: 0.06 }), k.box(1.9, 0.05, 1.3, '#4f7fb5', { y: 0.215, z: 0.32, r: 0.02 }), k.box(1.91, 0.03, 2.0, '#d9cfb8', { y: 0.12, r: 0.01 })
+  },
+  suitcase(k) {
+    k.box(0.5, 0.52, 0.22, '#3f8f7a', { y: 0.27, r: 0.04, ...S })
+    for (const y of [0.14, 0.27, 0.4]) k.box(0.505, 0.02, 0.225, '#357a68', { y, r: 0.008 })
+    k.ring(0.06, 0.014, DARK, { y: 0.55, seg: 12 }), k.box(0.1, 0.06, 0.23, GOLD, { x: 0.12, y: 0.5, ...M }), k.box(0.12, 0.09, 0.004, '#ffb03d', { x: -0.1, y: 0.3, z: 0.113, rz: 0.2 })
+  },
+  champagne(k) {
+    k.lathe([[0, 0], [0.05, 0], [0.055, 0.02], [0.055, 0.18], [0.02, 0.27], [0.02, 0.33], [0, 0.33]], '#1f5a3a', { seg: 14, gloss: 1 }), k.cyl(0.024, 0.022, 0.08, GOLD, { y: 0.31, seg: 10, ...M }), k.ball(0.022, '#d9b779', { y: 0.355, seg: 7 }), k.cyl(0.0565, 0.0565, 0.07, '#f4e6b8', { y: 0.11, seg: 14 })
+  },
+  dome(k) {
+    k.ball(0.2, STEEL, { y: 0.02, cut: 0.5, s: [1, 1, 1], seg: 18, gloss: 1 }), k.cyl(0.21, 0.21, 0.02, STEEL, { y: 0.01, seg: 20, ...M }), k.ball(0.026, GOLD, { y: 0.245, seg: 8, gloss: 1 })
+  },
+  hotstone(k) {
+    k.ball(0.11, '#3a3f49', { y: 0.07, s: [1, 0.62, 0.82], seg: 12, gloss: 0.6 }), k.ball(0.08, '#ff6a2e', { y: 0.085, s: [1, 0.62, 0.82], seg: 9, glow: 0.7 })
+  },
+  bathbomb(k) {
+    k.ball(0.08, '#ff8ed0', { y: 0.08, seg: 12 }), k.ring(0.08, 0.012, '#8fe0ff', { y: 0.08, rx: H, seg: 14, ts: 5 })
+    for (const [x, z] of [[0.05, 0.04], [-0.04, 0.05], [0.02, -0.06]]) k.ball(0.014, '#ffe04a', { x, y: 0.13, z, seg: 5 })
+  },
+  flamingo(k) {
+    k.ring(0.36, 0.15, '#ff7fb2', { y: 0.16, rx: H, seg: 22, ts: 9, ...M }), k.rod([0, 0.24, 0.36], [0, 0.72, 0.44], 0.07, '#ff7fb2', M), k.rod([0, 0.72, 0.44], [0, 0.92, 0.26], 0.07, '#ff7fb2', M)
+    k.ball(0.12, '#ff7fb2', { y: 0.98, z: 0.3, seg: 12, ...M }), k.cone(0.05, 0.18, DARK, { y: 0.95, z: 0.44, rx: 2.1, seg: 7 }), k.cone(0.14, 0.24, '#ff9cc6', { y: 0.34, z: -0.44, rx: -0.7, seg: 7 })
+    for (const q of [-1, 1]) k.ball(0.02, DARK, { x: q * 0.08, y: 1.02, z: 0.38, seg: 6 })
+  },
+  goldbar(k) {
+    k.box(0.3, 0.1, 0.15, GOLD, { y: 0.055, r: 0.015, gloss: 1, glow: 0.12 }), k.box(0.16, 0.006, 0.07, '#d99a1f', { y: 0.107 })
+  },
+  giantsafe(k) {
+    k.box(1.4, 1.9, 1.1, '#3f4a58', { y: 0.95, r: 0.04, ...M }), k.box(1.16, 1.66, 0.08, '#56637a', { y: 0.95, z: 0.56, r: 0.03, ...M })
+    k.cyl(0.2, 0.2, 0.06, STEEL, { x: 0.1, y: 1.05, z: 0.62, rx: H, seg: 22, ...M })
+    for (let j = 0; j < 3; j++) k.box(0.6, 0.045, 0.045, GOLD, { x: 0.1, y: 1.05, z: 0.67, rz: (j * PI) / 3, ...M })
+    for (const y of [0.4, 1.5]) k.cyl(0.06, 0.06, 0.24, STEEL, { x: -0.64, y, z: 0.58, seg: 10, ...M })
+  },
+  satdish(k) {
+    k.cyl(0.3, 0.36, 0.1, '#7d8894', { y: 0.05, seg: 14, ...S }), k.rod([0, 0.1, 0], [0, 0.9, 0], 0.06, '#7d8894', S)
+    k.ball(0.75, '#eef2f6', { y: 1.05, z: 0.3, cut: 0.36, rx: -2.0, s: [1, 0.55, 1], seg: 20, ...S }), k.rod([0, 1.0, 0.05], [0, 1.25, 0.6], 0.02, DARK), k.ball(0.06, RED, { y: 1.27, z: 0.62, seg: 8 })
+  },
+  patioheater(k) {
+    k.cyl(0.24, 0.28, 0.5, STEEL, { y: 0.25, seg: 16, ...M }), k.cyl(0.04, 0.04, 1.3, STEEL, { y: 1.15, seg: 10, ...M }), k.cyl(0.13, 0.11, 0.26, '#ff8a2e', { y: 1.9, seg: 14, glow: 1 }), k.lathe([[0, 0.16], [0.1, 0.14], [0.35, 0], [0.34, -0.02], [0, 0.1]], STEEL, { y: 2.04, seg: 18, ...M })
+  },
+  lounger(k) {
+    for (const x of [-0.3, 0.3]) k.box(0.05, 0.05, 1.3, LWOOD, { x, y: 0.28, z: 0.22, ...S })
+    for (const x of [-0.3, 0.3]) for (const z of [-0.3, 0.75]) k.box(0.05, 0.28, 0.05, LWOOD, { x, y: 0.14, z })
+    k.box(0.62, 0.07, 1.2, '#4fc0b5', { y: 0.34, z: 0.26, r: 0.025 }), k.box(0.62, 0.07, 0.62, '#4fc0b5', { y: 0.52, z: -0.58, rx: 0.75, r: 0.025 }), k.box(0.4, 0.08, 0.14, WHITE, { y: 0.66, z: -0.68, rx: 0.75, r: 0.03 })
+  },
+  metalbar(k) {
+    k.cyl(0.026, 0.026, 1.08, GOLD, { y: 0.55, seg: 10, ...M })
+    for (const y of [0.03, 1.07]) k.cyl(0.032, 0.032, 0.05, DARK, { y, seg: 10 })
+  },
+  // --- The School
+  bookcase(k) {
+    k.box(0.04, 2.2, 2.2, '#8a5a34', { x: 0, y: 1.1, ...S })
+    for (const z of [-1.08, 0, 1.08]) k.box(0.5, 2.2, 0.05, WOOD, { y: 1.1, z, r: 0.008, ...S })
+    for (const y of [0.05, 0.58, 1.11, 1.64, 2.17]) k.box(0.5, 0.045, 2.2, WOOD, { y, r: 0.008, ...S })
+    const c = ['#d8302c', '#2f8cff', '#3f9b2f', '#ffc531', '#7a4bd0', '#e88a2f']
+    for (const s of [-1, 1]) for (let j = 0; j < 4; j++) for (let i = 0; i < (detail.low ? 3 : 7); i++) k.box(0.17, 0.3 + ((i * 7 + j) % 4) * 0.035, detail.low ? 0.5 : 0.2, c[(i * 5 + j * 3 + (s > 0 ? 2 : 0)) % 6], { x: s * 0.12, y: 0.25 + j * 0.53, z: -0.88 + i * (detail.low ? 0.78 : 0.285), rx: i % 5 === 4 ? 0.14 : 0, r: 0.006 })
+  },
+  dodgeball(k) {
+    k.ball(0.13, '#e2462f', { y: 0.13, seg: 16, gloss: 0.35 })
+    for (const r of [0, H]) k.ring(0.1305, 0.004, '#a32a1a', { y: 0.13, ry: r, seg: 20, ts: 4 })
+  },
+  traystack(k) {
+    for (let i = 0; i < 6; i++) k.box(0.5, 0.022, 0.36, i % 2 ? '#3f9b8a' : '#4fb3a0', { y: 0.02 + i * 0.05, r: 0.012, ry: (i % 3) * 0.05 - 0.05, ...S })
+  },
+  schooldesk(k) {
+    k.box(1.3, 0.045, 0.7, LWOOD, { y: 0.74, r: 0.012, ...S })
+    k.box(1.1, 0.14, 0.5, '#8f9dad', { y: 0.64, r: 0.012, ...S })
+    legs4(k, 1.16, 0.56, 0.72, 0.02, '#4f9be0', { splay: 0 })
+    for (const s of [-1, 1]) k.rod([s * 0.58, 0.12, -0.28], [s * 0.58, 0.12, 0.28], 0.014, '#4f9be0')
+  },
+  locker(k) {
+    k.box(2.4, 2.0, 0.5, '#3a7bb8', { y: 1.0, z: -0.02, r: 0.01, ...S })
+    const c = ['#e8604c', '#f2c14e', '#4fb3a0', '#5fa0e0']
+    for (let i = 0; i < 4; i++) k.at(-0.9 + i * 0.6, 0, 0.24, 0, () => {
+      k.box(0.55, 1.86, 0.03, c[i], { y: 1.0, r: 0.01, ...S })
+      if (detail.low) return k.box(0.28, 0.16, 0.012, DARK, { y: 1.69, z: 0.016 })
+      for (const y of [1.62, 1.69, 1.76]) k.box(0.28, 0.02, 0.012, DARK, { y, z: 0.016 })
+      k.box(0.05, 0.13, 0.035, STEEL, { x: 0.19, y: 1.02, z: 0.02, ...M })
+      k.box(0.14, 0.07, 0.008, WHITE, { y: 1.48, z: 0.018 })
+    })
+  },
+  whiteboard(k) {
+    k.box(3.4, 1.5, 0.03, '#fbfdff', { y: 0.75, gloss: 0.9 })
+    for (const y of [0.02, 1.48]) k.box(3.4, 0.05, 0.06, STEEL, { y, ...M })
+    for (const x of [-1.68, 1.68]) k.box(0.05, 1.5, 0.06, STEEL, { x, y: 0.75, ...M })
+    k.box(1.2, 0.03, 0.1, STEEL, { y: 0.05, z: 0.06, ...M })
+    for (const [x, y, w, c] of [[-0.9, 1.15, 1.0, '#2f6fd0'], [-1.05, 0.95, 0.7, '#2f6fd0'], [-0.95, 0.75, 0.9, '#2f6fd0'], [0.8, 1.2, 0.5, '#d8302c']]) k.box(w, 0.025, 0.006, c, { x, y, z: 0.02 })
+    k.ring(0.24, 0.014, '#3f9b2f', { x: 0.85, y: 0.72, z: 0.02, seg: 18, ts: 4 })
+    for (const s of [-1, 1]) k.ball(0.025, '#3f9b2f', { x: 0.85 + s * 0.08, y: 0.79, z: 0.02, seg: 6 })
+  },
+  ruler(k) {
+    k.box(0.06, 0.6, 0.016, '#ffd23d', { y: 0.3, r: 0.004, ...S })
+    for (let i = 0; i < 12; i++) k.box(i % 2 ? 0.016 : 0.028, 0.004, 0.018, DARK, { x: -0.02, y: 0.04 + i * 0.047 })
+  },
+  pencil(k) {
+    pencilOf(k, 1.15)
+  },
+  shortpencil(k) {
+    pencilOf(k, 0.55)
+  },
+  duster(k) {
+    k.box(0.18, 0.045, 0.09, LWOOD, { y: 0.056, r: 0.012, ...S })
+    k.box(0.18, 0.04, 0.09, '#5b6573', { y: 0.02, r: 0.008 })
+  },
+  schoolbag(k) {
+    k.box(0.38, 0.42, 0.18, '#3b66c9', { y: 0.21, r: 0.06, ...S })
+    k.box(0.3, 0.2, 0.08, '#2f52a5', { y: 0.14, z: 0.11, r: 0.03, ...S })
+    k.box(0.36, 0.1, 0.2, '#ffb02e', { y: 0.38, r: 0.04, ...S })
+    k.ring(0.06, 0.012, DARK, { y: 0.45, seg: 12 })
+    for (const s of [-1, 1]) k.box(0.05, 0.34, 0.02, DARK, { x: s * 0.11, y: 0.22, z: -0.1, r: 0.008 })
+  },
+  projector(k) {
+    k.box(0.6, 0.16, 0.46, WHITE, { y: 0.1, r: 0.03, ...S })
+    k.cyl(0.07, 0.08, 0.08, DARK, { x: 0.14, y: 0.1, z: 0.25, rx: H, seg: 16, ...M })
+    k.cyl(0.055, 0.055, 0.02, '#bfe6ff', { x: 0.14, y: 0.1, z: 0.295, rx: H, seg: 14, glow: 1 })
+    k.cyl(0.02, 0.02, 0.14, STEEL, { y: 0.23, seg: 8, ...M })
+    for (let i = 0; i < 4; i++) k.box(0.012, 0.08, 0.2, DARK, { x: -0.301, y: 0.1, z: -0.1 + i * 0.06 })
+  },
+  schoolbell(k) {
+    k.lathe([[0.25, 0], [0.235, 0.04], [0.18, 0.12], [0.15, 0.26], [0.09, 0.35], [0, 0.37]], GOLD, { seg: 20, gloss: 1 })
+    k.cyl(0.245, 0.235, 0.02, DARK, { y: 0.01, seg: 18 })
+    k.ball(0.05, DARK, { y: 0.0, seg: 8 })
+    k.cyl(0.02, 0.02, 0.12, STEEL, { y: 0.43, seg: 8, ...M })
+  },
+  carddrawers(k) {
+    k.box(0.9, 1.1, 0.48, WOOD, { y: 0.55, r: 0.015, ...S })
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 5; j++) k.box(0.2, 0.18, 0.02, LWOOD, { x: -0.32 + i * 0.213, y: 0.13 + j * 0.205, z: 0.245, r: 0.006, ...S }), detail.low || k.ball(0.014, GOLD, { x: -0.32 + i * 0.213, y: 0.11 + j * 0.205, z: 0.262, seg: 6, gloss: 1 })
+  },
+  booktrolley(k) {
+    for (const s of [-1, 1]) k.box(0.03, 0.78, 0.5, '#3f8f7a', { x: s * 0.52, y: 0.5, ...S })
+    for (const y of [0.2, 0.55]) k.box(1.04, 0.03, 0.5, '#3f8f7a', { y, ...S })
+    const c = ['#d8302c', '#2f8cff', '#ffc531', '#7a4bd0', '#e88a2f', '#3f9b2f']
+    for (const y of [0.215, 0.565]) for (let i = 0; i < 9; i++) k.box(0.085, 0.24 + (i % 3) * 0.03, 0.2, c[(i + (y > 0.4 ? 2 : 0)) % 6], { x: -0.42 + i * 0.105, y: y + 0.13, rz: i === 6 ? 0.1 : 0, r: 0.006 })
+    for (const x of [-0.45, 0.45]) for (const z of [-0.2, 0.2]) k.cyl(0.06, 0.06, 0.035, DARK, { x, y: 0.06, z, rx: H, seg: 10 })
+  },
+  trophycase(k) {
+    k.box(1.7, 0.5, 0.48, DWOOD, { y: 0.25, r: 0.015, ...S })
+    k.box(1.7, 0.08, 0.5, DWOOD, { y: 1.96, r: 0.015, ...S })
+    k.box(1.66, 1.42, 0.03, '#5b3420', { y: 1.21, z: -0.22 })
+    for (const x of [-0.83, 0.83]) k.box(0.05, 1.42, 0.48, DWOOD, { x, y: 1.21, ...S })
+    k.box(1.6, 0.025, 0.4, '#cfe0ea', { y: 1.2, ...M })
+    for (const [x, y, s] of [[-0.5, 0.5, 1.2], [0.05, 0.5, 0.9], [0.55, 0.5, 1.1], [-0.3, 1.21, 0.9], [0.35, 1.21, 1.1]].slice(0, detail.low ? 1 : 5)) k.at(x, y, 0, 0, () => cup(k), s)
+    k.box(1.6, 1.4, 0.015, GLASS, { y: 1.21, z: 0.23, clear: true, thin: true, gloss: 1, r: 0.002 })
+  },
+  grandpiano(k) {
+    const B2 = '#1b1d26'
+    k.box(1.5, 0.3, 0.75, B2, { y: 0.72, z: 0.42, r: 0.03, ...M })
+    k.box(1.15, 0.3, 0.7, B2, { x: -0.15, y: 0.72, z: -0.25, r: 0.05, ...M })
+    k.cyl(0.42, 0.42, 0.3, B2, { x: -0.3, y: 0.72, z: -0.45, seg: 20, ...M })
+    k.box(1.34, 0.05, 0.2, WHITE, { y: 0.86, z: 0.72, r: 0.004, ...S })
+    for (let i = 0; i < 16; i++) if (i % 7 !== 2 && i % 7 !== 6) k.box(0.035, 0.03, 0.11, '#0c0d12', { x: -0.6 + i * 0.08, y: 0.895, z: 0.67, r: 0.002 })
+    k.box(1.1, 0.03, 1.1, B2, { x: -0.35, y: 1.0, z: -0.1, rz: 0.28, r: 0.01, ...M })
+    k.rod([0.35, 0.86, -0.1], [0.1, 1.12, -0.1], 0.012, GOLD, M)
+    for (const [x, z] of [[-0.6, 0.55], [0.6, 0.55], [-0.3, -0.55]]) k.cyl(0.05, 0.035, 0.58, B2, { x, y: 0.29, z, seg: 10, ...M }), k.ball(0.035, GOLD, { x, y: 0.03, z, seg: 7, gloss: 1 })
+  },
+  pianolid(k) {
+    k.box(1.3, 0.05, 1.1, '#1b1d26', { y: 0.03, r: 0.02, ...M })
+  },
+  flaskgreen(k) {
+    flask(k, '#6be03a')
+  },
+  flaskorange(k) {
+    flask(k, '#ff8a1f')
+  },
+  flaskpurple(k) {
+    flask(k, '#c07bff')
+  },
+  microscope(k) {
+    k.box(0.22, 0.04, 0.3, DARK, { y: 0.02, r: 0.012, ...S })
+    k.box(0.05, 0.28, 0.06, WHITE, { y: 0.17, z: -0.1, rx: 0.12, r: 0.015, ...S })
+    k.box(0.16, 0.02, 0.15, DARK, { y: 0.15, z: 0.03, ...S })
+    k.cyl(0.035, 0.03, 0.2, WHITE, { y: 0.3, z: 0.0, rx: 0.35, seg: 12, ...M })
+    k.cyl(0.026, 0.026, 0.06, DARK, { y: 0.41, z: 0.045, rx: 0.35, seg: 10 })
+    k.cyl(0.035, 0.035, 0.1, STEEL, { y: 0.17, z: -0.1, rz: H, seg: 10, ...M })
+  },
+  bunsen(k) {
+    k.cyl(0.06, 0.065, 0.025, DARK, { y: 0.013, seg: 14, ...S })
+    k.cyl(0.016, 0.018, 0.2, GOLD, { y: 0.12, seg: 10, ...M })
+    k.ring(0.022, 0.008, STEEL, { y: 0.07, rx: H, seg: 10, ...M })
+    k.cone(0.022, 0.09, '#4ea8ff', { y: 0.265, seg: 8, glow: 1 })
+  },
+  skeleton(k) {
+    const B2 = '#f4efdf'
+    k.cyl(0.2, 0.22, 0.03, DARK, { y: 0.015, seg: 16 })
+    k.rod([0, 0.02, -0.1], [0, 1.45, -0.1], 0.014, STEEL, M)
+    k.ball(0.115, B2, { y: 1.62, s: [0.92, 1, 1], seg: 12 }), k.box(0.1, 0.05, 0.08, B2, { y: 1.52, z: 0.05, r: 0.015 })
+    for (const s of [-1, 1]) k.ball(0.028, DARK, { x: s * 0.045, y: 1.62, z: 0.1, seg: 7 })
+    k.rod([0, 0.95, 0], [0, 1.48, 0], 0.022, B2)
+    for (let i = 0; i < 4; i++) k.ring(0.13 - i * 0.008, 0.012, B2, { y: 1.38 - i * 0.075, rx: H, s: [1, 0.72, 1], seg: 12, ts: 4 })
+    k.box(0.24, 0.1, 0.12, B2, { y: 0.92, r: 0.04 })
+    for (const s of [-1, 1]) for (const [a, b] of [[[0.17, 1.42, 0], [0.22, 1.12, 0.02]], [[0.22, 1.12, 0.02], [0.24, 0.84, 0.06]], [[0.08, 0.88, 0], [0.1, 0.48, 0.03]], [[0.1, 0.48, 0.03], [0.1, 0.06, 0]]]) k.rod([s * a[0], a[1], a[2]], [s * b[0], b[1], b[2]], 0.017, B2), k.ball(0.028, B2, { x: s * b[0], y: b[1], z: b[2], seg: 6 })
+  },
+  skull(k) {
+    k.ball(0.11, '#f4efdf', { y: 0.15, s: [0.92, 1, 1.05], seg: 14 }), k.box(0.11, 0.06, 0.09, '#f4efdf', { y: 0.04, z: 0.05, r: 0.015 })
+    for (const s of [-1, 1]) k.ball(0.03, DARK, { x: s * 0.045, y: 0.15, z: 0.095, seg: 8 })
+  },
+  bone(k) {
+    k.cyl(0.018, 0.018, 0.4, '#f4efdf', { y: 0.25, seg: 8 })
+    for (const y of [0.04, 0.46]) for (const s of [-1, 1]) k.ball(0.03, '#f4efdf', { x: s * 0.024, y, seg: 7 })
+  },
+  fumecupboard(k) {
+    k.box(1.7, 0.85, 0.82, '#a9bfd6', { y: 0.425, r: 0.015, ...S })
+    k.box(1.7, 0.16, 0.82, '#a9bfd6', { y: 2.02, r: 0.015, ...S })
+    k.box(1.66, 1.1, 0.04, '#dfe7ee', { y: 1.4, z: -0.38 })
+    for (const x of [-0.82, 0.82]) k.box(0.05, 1.1, 0.8, '#a9bfd6', { x, y: 1.4, ...S })
+    for (const [x, c] of [[-0.5, '#6be03a'], [-0.1, '#ff8a1f'], [0.35, '#c07bff']].slice(0, detail.low ? 1 : 3)) k.at(x, 0.86, 0, 0, () => flask(k, c), 1.3)
+    k.box(0.5, 0.1, 0.02, '#ffd23d', { y: 2.02, z: 0.42 })
+    k.box(1.6, 1.08, 0.015, GLASS, { y: 1.4, z: 0.38, clear: true, thin: true, gloss: 1, r: 0.002 })
+  },
+  basketball(k) {
+    k.ball(0.14, '#e8792a', { y: 0.14, seg: 16, gloss: 0.3 })
+    for (const r of [0, H]) k.ring(0.1405, 0.005, DARK, { y: 0.14, ry: r, seg: 20, ts: 4 })
+    k.ring(0.1405, 0.005, DARK, { y: 0.14, rx: H, seg: 20, ts: 4 })
+  },
+  bowlingball(k) {
+    k.ball(0.13, '#3a2f8f', { y: 0.13, seg: 18, gloss: 1 })
+    for (const [x, z] of [[-0.025, 0.02], [0.025, 0.02], [0, -0.025]]) k.cyl(0.013, 0.013, 0.02, '#0c0d12', { x, y: 0.252, z, seg: 8 })
+  },
+  dumbbell(k) {
+    k.cyl(0.02, 0.02, 0.48, STEEL, { y: 0.25, seg: 10, ...M })
+    for (const y of [0.05, 0.11, 0.39, 0.45]) k.cyl(y === 0.05 || y === 0.45 ? 0.07 : 0.09, y === 0.05 || y === 0.45 ? 0.07 : 0.09, 0.05, DARK, { y, seg: 14, gloss: 0.4 })
+  },
+  hockeystick(k) {
+    k.box(0.035, 0.85, 0.025, LWOOD, { y: 0.45, r: 0.008, ...S }), k.cyl(0.022, 0.022, 0.24, RED, { y: 0.14, seg: 8 })
+    k.box(0.2, 0.07, 0.03, WHITE, { x: 0.07, y: 0.97, rz: 0.35, r: 0.015, ...S })
+  },
+  hockeyhalf(k) {
+    k.box(0.035, 0.46, 0.025, LWOOD, { y: 0.25, r: 0.008, ...S }), k.cone(0.02, 0.07, LWOOD, { y: 0.48, seg: 5 })
+  },
+  gymmat(k) {
+    k.box(1.2, 0.24, 1.9, '#2f6fd0', { y: 0.13, r: 0.05, ...S })
+    k.box(1.21, 0.04, 1.91, '#ffffff', { y: 0.13, r: 0.01 })
+    for (const s of [-1, 1]) k.box(0.1, 0.03, 0.2, DARK, { x: s * 0.62, y: 0.13 })
+  },
+  vaultingbox(k) {
+    k.box(1.3, 0.16, 0.5, '#8a5a34', { y: 0.97, r: 0.07, ...S })
+    for (let i = 0; i < 4; i++) k.box(1.34 + i * 0.05, 0.2, 0.52 + i * 0.05, i % 2 ? LWOOD : WOOD, { y: 0.78 - i * 0.215, r: 0.012, ...S })
+    for (let i = 0; i < 4; i++) for (const s of [-1, 1]) k.box(0.2, 0.05, 0.02, DARK, { y: 0.78 - i * 0.215, z: s * (0.265 + i * 0.025) })
+  },
+  hoop(k) {
+    k.box(1.6, 1.0, 0.05, '#fbfdff', { y: 0.7, z: -0.3, r: 0.01, ...M })
+    for (const [w, h, y] of [[1.6, 0.05, 1.18], [1.6, 0.05, 0.22], [0.6, 0.03, 0.85], [0.6, 0.03, 0.45]]) k.box(w, h, 0.055, RED, { y, z: -0.298 })
+    for (const s of [-1, 1]) k.box(0.05, 1.0, 0.055, RED, { x: s * 0.78, y: 0.7, z: -0.298 }), k.box(0.03, 0.42, 0.055, RED, { x: s * 0.29, y: 0.65, z: -0.297 })
+    k.ring(0.24, 0.018, '#ff6a1f', { y: 0.42, z: 0.06, rx: H, seg: 20, ...S }), k.box(0.12, 0.05, 0.14, '#ff6a1f', { y: 0.42, z: -0.22 })
+    for (let i = 0; i < 10; i++) { const a = i * 0.628; k.rod([Math.sin(a) * 0.235, 0.41, 0.06 + Math.cos(a) * 0.235], [Math.sin(a + 0.4) * 0.14, 0.05, 0.06 + Math.cos(a + 0.4) * 0.14], 0.006, WHITE, { seg: 4 }) }
+  },
+  climbrope(k) {
+    k.cyl(0.03, 0.03, 1.66, '#d9b779', { y: 0.85, seg: 8 })
+    for (let i = 0; i < 7; i++) k.ring(0.032, 0.008, '#b8935a', { y: 0.12 + i * 0.25, rx: H, seg: 8, ts: 4 })
+    k.ball(0.055, '#b8935a', { y: 0.04, seg: 8 })
+  },
+  jelly(k) {
+    k.lathe([[0, 0], [0.07, 0], [0.12, 0.05], [0.13, 0.08], [0, 0.08]], WHITE, { seg: 16, ...M })
+    k.lathe([[0.11, 0], [0.1, 0.07], [0.06, 0.11], [0, 0.12]], '#ff4d7a', { y: 0.075, seg: 14, gloss: 1 })
+    k.ball(0.022, '#ffffff', { y: 0.2, seg: 7 })
+  },
+  gravypot(k) {
+    k.cyl(0.18, 0.17, 0.28, STEEL, { y: 0.14, seg: 20, ...M })
+    k.cyl(0.165, 0.165, 0.02, '#7a4420', { y: 0.275, seg: 18, gloss: 1 })
+    for (const s of [-1, 1]) k.ring(0.045, 0.012, DARK, { x: s * 0.19, y: 0.2, ry: H, seg: 10 })
+    k.rod([0.06, 0.25, 0], [0.16, 0.37, 0.04], 0.01, STEEL, M)
+  },
+  milkcrate(k) {
+    k.box(0.5, 0.03, 0.4, '#2f8cff', { y: 0.015, ...S })
+    for (const s of [-1, 1]) for (const y of [0.1, 0.22]) k.box(0.5, 0.06, 0.02, '#2f8cff', { y, z: s * 0.19, ...S }), k.box(0.02, 0.06, 0.4, '#2f8cff', { x: s * 0.24, y, ...S })
+    for (let i = 0; i < 6; i++) k.at(-0.15 + (i % 3) * 0.15, 0.03, i < 3 ? -0.09 : 0.09, 0, () => carton(k), 0.98)
+  },
+  milkcarton(k) {
+    carton(k)
+  },
+  cleaningtrolley(k) {
+    k.box(0.55, 0.06, 1.05, '#4b5568', { y: 0.16, ...S })
+    k.box(0.5, 0.4, 0.4, '#ffd23d', { y: 0.4, z: -0.28, r: 0.03, ...S })
+    k.cyl(0.18, 0.15, 0.32, '#e0201f', { y: 0.35, z: 0.24, seg: 16, ...S }), k.cyl(0.165, 0.165, 0.02, '#ffffff', { y: 0.5, z: 0.24, seg: 14, glow: 0.2 })
+    for (const s of [-1, 1]) k.rod([s * 0.24, 0.16, -0.5], [s * 0.24, 1.0, -0.5], 0.018, STEEL, M)
+    k.rod([-0.24, 1.0, -0.5], [0.24, 1.0, -0.5], 0.02, DARK)
+    for (const [x, c] of [[-0.12, '#7ed957'], [0.02, '#ff8ed0'], [0.15, '#58d0ff']]) k.cyl(0.04, 0.05, 0.2, c, { x, y: 0.7, z: -0.28, seg: 10, ...S })
+    for (const x of [-0.24, 0.24]) for (const z of [-0.42, 0.42]) k.cyl(0.07, 0.07, 0.04, DARK, { x, y: 0.07, z, rz: H, seg: 10 })
+  },
+  polisher(k) {
+    k.cyl(0.24, 0.25, 0.1, '#e8604c', { y: 0.07, seg: 20, ...S }), k.cyl(0.23, 0.23, 0.03, WHITE, { y: 0.015, seg: 18 })
+    k.box(0.22, 0.18, 0.22, DARK, { y: 0.2, r: 0.04, ...S })
+    k.rod([0, 0.2, -0.05], [0, 1.05, -0.22], 0.02, STEEL, M), k.rod([-0.18, 1.08, -0.22], [0.18, 1.08, -0.22], 0.022, DARK)
+  },
+  deskleg(k) {
+    k.cyl(0.02, 0.02, 0.68, '#4f9be0', { y: 0.35, seg: 8, ...M }), k.cyl(0.026, 0.026, 0.04, DARK, { y: 0.02, seg: 8 })
+  },
+  desklid(k) {
+    k.box(0.7, 0.9, 0.035, LWOOD, { y: 0.45, r: 0.012, ...S }), k.box(0.3, 0.02, 0.04, DARK, { y: 0.8 })
+  },
+  lockerdoor(k) {
+    k.box(0.5, 1.6, 0.03, '#e8604c', { y: 0.8, r: 0.01, ...S })
+    for (const y of [1.36, 1.43, 1.5]) k.box(0.26, 0.02, 0.036, DARK, { y })
+    k.box(0.05, 0.13, 0.06, STEEL, { x: 0.17, y: 0.85, ...M })
+  },
+  boardframe(k) {
+    k.box(0.06, 1.3, 0.04, STEEL, { y: 0.65, ...M }), k.box(0.2, 0.05, 0.03, STEEL, { x: 0.08, y: 1.26, ...M })
+  },
   tyre(k) {
     k.ring(0.21, 0.085, '#24262c', { y: 0.3, seg: 20, ts: 8, gloss: 0.3 })
     k.cyl(0.13, 0.13, 0.08, STEEL, { y: 0.3, rx: H, seg: 14, ...M })
@@ -919,8 +1362,8 @@ export const FOOD_MODELS = {
 // How an object lies when nobody holds it: 'lay' flat on its back, 'lean' against something, 'side'
 // standing on its long edge.
 export const POSE = {}
-for (const id of ['fork', 'knife', 'cakeknife', 'drumstick', 'pan', 'rollingpin', 'ladle', 'spatula', 'whisk', 'cuttingboard', 'mallet', 'cleaver', 'chefknife', 'fryerbasket', 'fish', 'sausages', 'pinatastick', 'partyhorn', 'toiletseat', 'toiletbrush', 'curtainpole', 'fanblade', 'chairleg', 'tableleg', 'guitarneck', 'pianokey', 'plank', 'arm', 'leg', 'brokenbottle', 'nunchucks', 'ham', 'book', 'hotpipe', 'cable']) POSE[id] = 'lay'
-for (const id of ['broom', 'mop', 'ladder', 'golfclub', 'guitar', 'bass']) POSE[id] = 'lean'
+for (const id of ['fork', 'knife', 'cakeknife', 'drumstick', 'pan', 'rollingpin', 'ladle', 'spatula', 'whisk', 'cuttingboard', 'mallet', 'cleaver', 'chefknife', 'fryerbasket', 'fish', 'sausages', 'pinatastick', 'partyhorn', 'toiletseat', 'toiletbrush', 'curtainpole', 'fanblade', 'chairleg', 'tableleg', 'guitarneck', 'pianokey', 'plank', 'arm', 'leg', 'brokenbottle', 'nunchucks', 'ham', 'book', 'hotpipe', 'cable', 'ruler', 'pencil', 'shortpencil', 'bone', 'deskleg', 'boardframe', 'hockeyhalf', 'dumbbell', 'desklid', 'lockerdoor', 'metalbar', 'statuearm', 'crystal', 'rotor', 'panelpiece', 'floppy']) POSE[id] = 'lay'
+for (const id of ['broom', 'mop', 'ladder', 'golfclub', 'guitar', 'bass', 'hockeystick']) POSE[id] = 'lean'
 
 const geos = new Map()
 // { solid, clear } geometries of an object, built once.

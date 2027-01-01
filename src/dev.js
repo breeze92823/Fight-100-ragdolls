@@ -1,6 +1,6 @@
 // Dev only: window.__g for tests and tuning. Never part of a build.
 import { left } from './shared/economy.js'
-import { BOSSES } from './shared/bosses.js'
+import { MAPS } from './shared/maps.js'
 import { Nav } from './shared/nav.js'
 import { OBJ, OBJ_IDS, PLACEABLE } from './shared/objects.js'
 import { placePlayer, player } from './player.js'
@@ -13,9 +13,9 @@ export function install({ game, view, session, hud, windows, audio, tick, travel
   const S = () => session.stage
   const P = () => S()?.players.get('me')
   const g = (window.__g = {
-    game, view, session, hud, windows, audio, player, OBJ, OBJ_IDS, PLACEABLE, BOSSES,
+    game, view, session, hud, windows, audio, player, OBJ, OBJ_IDS, PLACEABLE,
     // Between the hub and a fight alone: await g.go(level), await g.home()
-    go: (level = 0) => travel('start', { map: 'restaurant', level, size: 1 }),
+    go: (level = 0, map = 'restaurant') => ((MAPS.find((m) => m.id === map).ready = true), travel('start', { map, level, size: 1 })), // also a map that is not open yet
     home: () => travel('home'),
     isTraveling,
     get place() {
@@ -82,7 +82,7 @@ export function install({ game, view, session, hud, windows, audio, tick, travel
         let best = 1e9
         target = null
         for (const d of game.dolls.values()) {
-          if (d.dead || d.act === 'panic' || (d.boss === 'manager' && !game.boss)) continue
+          if (d.dead || d.act === 'panic' || (d.boss === game.map.bosses.at(-1)?.id && !game.boss)) continue
           const s = d.pos.distanceTo(p) - (d.onMe ? 4 : 0) - (d === game.boss ? 30 : 0)
           if (s < best) (best = s), (target = d)
         }
@@ -133,7 +133,7 @@ export function install({ game, view, session, hud, windows, audio, tick, travel
     }
   }
   function setLeft(n) {
-    const boss = BOSSES.filter((b) => b.at > n).length
+    const boss = game.map.bosses.filter((b) => b.at > n).length
     S().setCount(n - (10 - boss), boss)
     for (const b of S().bosses) S().enemies.delete(b.id)
     S().bosses.length = S().queue.length = 0

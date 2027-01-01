@@ -1,8 +1,9 @@
 // The windows: shop, object book, rewards (daily, goals, spin), results. They open fast, scroll
 // inside themselves and always keep the close button in reach.
 import { LEVELS, PRICES } from '../shared/balance.js'
-import { COSMETICS, DAILY, dailyChallenges, dailyReady, DAY, left, POWERUPS, unlocked, spinsNow, WEAPONS, WEDGES } from '../shared/economy.js'
-import { OBJ, SETS, setItems } from '../shared/objects.js'
+import { bestTime, COSMETICS, DAILY, dailyChallenges, dailyReady, DAY, left, POWERUPS, unlocked, spinsNow, WEAPONS, WEDGES } from '../shared/economy.js'
+import { mapReady, MAPS } from '../shared/maps.js'
+import { OBJ, SET_MAP, SETS, setItems } from '../shared/objects.js'
 import { ownVolume, pick, setOwnVolume, ui } from '../audio/audio.js'
 import { button, el, ICON, money, time } from './dom.js'
 import { CLASSES, crateOdds, KEY_CASH, KEY_PRICE, levelOf } from '../shared/classes.js'
@@ -10,6 +11,8 @@ import { eventNow, PACKS } from '../shared/offers.js'
 import { COMBOS, MASTERY, masteryOf, TACTICS, UPGRADES } from '../shared/trapdata.js'
 import { CLASS_ART, EVENT_ART } from './classart.js'
 import { StartWin } from './startwin.js'
+import { MAP_ART } from './mapart.js'
+import { NEWS, newsMaps } from './news.js'
 
 export class Windows {
   constructor(game, o) {
@@ -28,7 +31,7 @@ export class Windows {
     return this.g.profile
   }
   open(id, arg) {
-    const make = { shop: this.shop, book: this.book, star: this.rewards, results: this.results, leave: this.leave, classes: this.classes, crate: this.crate, keys: this.crate, packs: this.packs, event: this.event, start: () => this.starter.view(), settings: this.shop, sound: this.sound }[id]
+    const make = { news: this.news, shop: this.shop, book: this.book, star: this.rewards, results: this.results, leave: this.leave, classes: this.classes, crate: this.crate, keys: this.crate, packs: this.packs, event: this.event, start: () => this.starter.view(), settings: this.shop, sound: this.sound }[id]
     if (!make || !this.p) return
     const again = this.open_ === id
     if (id === 'start' && !again) this.starter.reset()
@@ -69,6 +72,15 @@ export class Windows {
     return button('buyb' + (on ? '.on' : own ? '.own' : '') + (poor ? '.poor' : ''), { text: on ? 'IN USE' : own ? 'USE' : price ? money(price) : 'FREE' }, fn)
   }
 
+  // After an update, once: the new maps, a tap away
+  news() {
+    const cards = newsMaps().map((m) => {
+      const c = button('map', { title: `Play ${m.name}` }, () => this.o.playMap(m.id))
+      c.append(el('span.art', { html: MAP_ART[m.id] }), el('em', { text: 'NEW' }), el('b', {}, m.name, el('small', { text: m.text })))
+      return c
+    })
+    return [this.head(NEWS.title, ICON.star), el('div.wbody', {}, el('div.news', {}, cards), el('ul.newsl', {}, NEWS.lines.map((t) => el('li', { text: t })))), el('div.wfoot', {}, button('bigb', { text: "LET'S GO!" }, () => this.close()))]
+  }
   shop() {
     const p = this.p
     const act = (m) => this.g.send('act', m)
@@ -110,10 +122,11 @@ export class Windows {
   // Trap combos and practice
   recipes(tabs) {
     const p = this.p
-    const found = Object.keys(COMBOS).filter((id) => p.recipes[id]).length
-    return [this.head(`RECIPES  ${found}/${Object.keys(COMBOS).length}`, ICON.book), tabs, el('div.wbody', {},
+    const all = Object.entries(COMBOS).filter(([, c]) => !c.map || mapReady(c.map))
+    const found = all.filter(([id]) => p.recipes[id]).length
+    return [this.head(`RECIPES  ${found}/${all.length}`, ICON.book), tabs, el('div.wbody', {},
       el('p.note', { text: 'Mix two traps and see what happens. Every new combo pays Cash.' }),
-      Object.entries(COMBOS).map(([id, c]) => el('div.item' + (p.recipes[id] ? '' : '.secret'), {}, el('div.it', {}, el('b', { text: p.recipes[id] ? c.name : '???' }), el('p', { text: c.hint + '.' })), el('b.prize', { text: p.recipes[id] ? 'x' + p.recipes[id] : '' }))),
+      all.map(([id, c]) => el('div.item' + (p.recipes[id] ? '' : '.secret'), {}, el('div.it', {}, el('b', { text: p.recipes[id] ? c.name : '???' }), el('p', { text: c.hint + '.' })), el('b.prize', { text: p.recipes[id] ? 'x' + p.recipes[id] : '' }))),
       el('h3', { text: 'Your practice' }),
       Object.entries(TACTICS).map(([id, name]) => {
         const n = p.mast[id] ?? 0
@@ -129,9 +142,10 @@ export class Windows {
     const p = this.p
     const tabs = this.tabs([['objects', 'Objects'], ['recipes', 'Traps']])
     if (this.tab === 'recipes') return this.recipes(tabs)
-    const all = Object.keys(SETS).flatMap(setItems)
+    const sets = Object.entries(SETS).filter(([s]) => !SET_MAP[s] || mapReady(SET_MAP[s]))
+    const all = sets.flatMap(([s]) => setItems(s))
     const found = all.filter((k) => p.book[k]).length
-    const body = Object.entries(SETS).map(([s, name]) => {
+    const body = sets.map(([s, name]) => {
       const items = setItems(s)
       const n = items.filter((k) => p.book[k]).length
       return el('section', {}, el('h3', {}, name, el('span', { text: `  ${n}/${items.length}${p.sets.includes(s) ? '  ✔ complete' : ''}` })), el('div.grid', {}, items.map((k) => {
@@ -307,12 +321,13 @@ export class Windows {
   results() {
     const r = this.arg
     const row = (a, b) => el('div.row', {}, el('span', { text: a }), el('b', { text: b }))
-    const best = this.p.stats.fastest
-    return [el('div.whead.win', {}, el('h2', { text: r.night ? `${LEVELS[r.night].name.toUpperCase()} CLEARED!` : 'RESTAURANT CLEARED!' })), el('div.wbody', {},
+    const map = this.g.map
+    const best = bestTime(this.p, map.id)
+    return [el('div.whead.win', {}, el('h2', { text: r.night ? `${LEVELS[r.night].name.toUpperCase()} CLEARED!` : `${MAPS.find((m) => m.id === map.id).name.replace('THE ', '')} CLEARED!` })), el('div.wbody', {},
       el('div.stars', {}, [1, 2, 3].map((i) => el('i' + (i <= r.stars ? '.on' : ''), { html: ICON.star }))),
       el('p.note', { text: r.late ? `You joined late: ${r.need} knockouts are needed for the bonus and the next difficulty. You keep the Cash you earned.` : 'Stars: finish · 3 knockouts or fewer against you · 8 goals done' }),
       el('div.rows', {}, row('Time', time(r.time)), row('Fastest', time(best)), row('Best combo', 'x' + r.best), row('Teeth knocked out', r.teeth), row('Favourite weapon', r.fav === 'fists' ? 'Bare hands' : OBJ[r.fav]?.name ?? r.fav), row('Longest throw', r.far.toFixed(1) + ' m'), row('Most in one hit', r.multi), row('Times knocked out', r.outs)),
       el('div.total', {}, el('span', { text: 'Bonus ' + money(r.bonus) }), el('b', { text: 'Earned this run ' + money(r.cash) }))),
-      el('div.wfoot', {}, this.o.videos.ready() && !this.doubled ? button('bigb.vid', { text: '▶ DOUBLE THE CASH' }, () => this.o.videos.double()) : null, button('bigb', { text: 'PLAY AGAIN' }, () => this.o.again(r.night)), LEVELS[r.night + 1] && !this.g.others.size && unlocked(this.p, 'restaurant', r.night + 1) ? button('bigb.night', { text: LEVELS[r.night + 1].name.toUpperCase() }, () => this.o.again(r.night + 1)) : null, button('bigb.stay', { text: 'BACK TO THE HUB' }, () => this.o.home()))]
+      el('div.wfoot', {}, this.o.videos.ready() && !this.doubled ? button('bigb.vid', { text: '▶ DOUBLE THE CASH' }, () => this.o.videos.double()) : null, button('bigb', { text: 'PLAY AGAIN' }, () => this.o.again(r.night)), LEVELS[r.night + 1] && !this.g.others.size && unlocked(this.p, map.id, r.night + 1) ? button('bigb.night', { text: LEVELS[r.night + 1].name.toUpperCase() }, () => this.o.again(r.night + 1)) : null, button('bigb.stay', { text: 'BACK TO THE HUB' }, () => this.o.home()))]
   }
 }

@@ -141,7 +141,7 @@ export class Hud {
     this.cardF.style.transform = `scaleX(${Math.min(1, n / need)})`
     this.cardP.textContent = lack ? `GET NOW ${money(PRICES.knuckles)}` : `NEW GOAL ${money(PRICES.swap)}`
     this.cardBtn.classList.toggle('poor', p.cash < (lack ? PRICES.knuckles : PRICES.swap))
-    const img = lack ? this.act.thumb('knuckles') : this.act.thumb({ kitchen: 'pan', dining: 'soda', party: 'cake', stage: 'guitar', freezer: 'ham', store: 'crate', toilets: 'plunger', office: 'trophy' }[c.ev.split(':')[1]] ?? { throwKo: 'plate', head: 'pan', teeth: 'mallet', multi: 'table', perfect: 'tray', fistKo: 'knuckles', limb: 'arm', slam: 'hammer', kind: 'chair', ko: 'knuckles' }[c.ev] ?? 'chair')
+    const img = lack ? this.act.thumb('knuckles') : this.act.thumb({ kitchen: 'pan', dining: 'soda', party: 'cake', stage: 'guitar', freezer: 'ham', store: 'crate', toilets: 'plunger', office: 'trophy', class: 'pencil', sports: 'dodgeball', lab: 'flaskgreen', canteen: 'jelly', desk: 'stapler', tech: 'robot', hotel: 'suitcase', penthouse: 'goldbar' }[c.ev.split(':')[1]] ?? { throwKo: 'plate', head: 'pan', teeth: 'mallet', multi: 'table', perfect: 'tray', fistKo: 'knuckles', limb: 'arm', slam: 'hammer', kind: 'chair', ko: 'knuckles' }[c.ev] ?? 'chair')
     if (this.cardImg.src !== img) this.cardImg.src = img
     for (const [b, k] of [[this.nuke, 'nuke'], [this.hole, 'blackhole']]) {
       b.n.textContent = p.powers[k] ? 'x' + p.powers[k] : money(PRICES[k])
@@ -247,7 +247,9 @@ export class Hud {
     restart(this.toastEl, 'go')
   }
   no(n) {
-    if (n.why === 'doors') return this.toast(`Shut the freezer doors first: ${n.n} to go.`)
+    if (n.why === 'doors') return this.toast(`Shut all doors of the room first: ${n.n} to go.`)
+    if (n.why === 'detention') return this.toast(`DETENTION! The doors open in ${Math.ceil(n.t)} s`)
+    if (n.why === 'lift') return this.toast('The lift comes when this floor is done: all its ragdolls and both bosses.')
     if (n.why === 'machine') return this.toast(`Not ready yet: ${Math.ceil(n.t)} s`)
     if (n.why === 'full' && n.do !== 'power') return this.toast('No place left in this fight.'), this.act.no?.(n)
     this.toast({ cash: 'Not enough Cash yet. Every knockout pays!', cooldown: `Still cooling down: ${Math.ceil(n.t ?? 0)} s`, later: 'Not ready yet. Come back later.', setup: 'Somebody is setting up here. Try another door.', bays: 'All doors are busy. You can still start alone.', far: 'Walk to the door to join.', locked: 'You have not unlocked this level yet.', gone: 'This fight is over.', unknown: 'That cannot be started.', hub: 'You can change your class in the hub.', key: 'You need a key. Every second level gives one.', owned: 'You have this already.', over: 'This event is over.', event: 'This comes with the bundle of the event.', out: 'Get back up first.', full: 'Your pockets are full.', vessel: 'You need a pot or a bucket in your hand.', empty: 'Fill it with water at the sink first.', filled: 'It is full already. Splash somebody!', ragdoll: 'Carry a fallen ragdoll here first.', fryer: 'Bring a pot, a bucket or a ragdoll!', broken: 'It is broken. Give it some time.', taken: 'The Manager is hiding in there.' }[n.why] ?? 'That does not work right now.')

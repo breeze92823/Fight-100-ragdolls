@@ -10,8 +10,6 @@ import { createPostFx } from './postfx.js'
 
 // sky, ground colour and strength of the fill light; sun colour and strength; picture exposure
 const MOOD = {
-  dining: ['#fff6ea', '#8d8791', 1.75, '#ffe9cc', 1.75, 1], party: ['#fff1f2', '#a08a96', 1.7, '#ffe6d6', 1.6, 1], stage: ['#ffe9d8', '#6f5b66', 1.45, '#ffd2a0', 2.0, 1.02], corridor: ['#f3f7ff', '#8593a0', 1.6, '#fff1de', 1.3, 1],
-  kitchen: ['#f6fbff', '#8fa2b5', 1.75, '#fff3e2', 1.6, 1], freezer: ['#cfeeff', '#6fa4c4', 1.75, '#bfe6ff', 1.2, 0.98], store: ['#f6efe0', '#857a6c', 1.6, '#ffe0b0', 1.35, 0.98], toilets: ['#f2ffff', '#8fb0b4', 1.75, '#fff8ea', 1.2, 0.98], office: ['#fff0da', '#9a7a68', 1.95, '#ffdca8', 1.7, 1.04], gym: ['#fff6ea', '#8d8791', 1.75, '#ffe9cc', 1.75, 1],
   hub: ['#fff2e6', '#b09a90', 1.6, '#ffe2bd', 1.45, 1.02],
 }
 const m = new Matrix4()
@@ -23,7 +21,7 @@ const Y = new Vector3(0, 1, 0)
 const Z = new Vector3(0, 0, 1)
 
 export class View {
-  constructor(quality, layout) {
+  constructor(quality) {
     this.preset = graphicsPreset(quality)
     const r = (this.renderer = new WebGLRenderer({ antialias: this.preset.antialias, powerPreference: 'high-performance', stencil: false }))
     r.outputColorSpace = SRGBColorSpace
@@ -52,7 +50,7 @@ export class View {
     this.places = new Map() // id -> { group, steps, house }
     this.house = { rooms: {}, seen: new Set(), look: () => false }
     this.crowd = new Crowd(this.scene)
-    this.fx = new Fx(this.scene, layout.floorY)
+    this.fx = new Fx(this.scene, () => 0)
     this.hands = new Hands()
     this.post = createPostFx(r, this.scene, this.camera)
     this.dark = 0
@@ -64,13 +62,21 @@ export class View {
     window.visualViewport?.addEventListener('resize', () => this.resize())
     r.domElement.addEventListener('webglcontextlost', (e) => e.preventDefault())
   }
-  // --- Places: the hub and the restaurant. Only one is shown; both stay in memory. `steps` is a generator
+  // --- Places: the hub and one map. Only one is shown; both stay in memory. `steps` is a generator
   // that builds into the group it is given, a slice at a time.
   addPlace(id, steps, layout) {
     const group = new Group()
     group.visible = false
     this.scene.add(group)
     this.places.set(id, { group, steps: steps(group, layout), house: null })
+  }
+  // Another map needs the room: meshes and their memory go. Materials are shared and stay.
+  dropPlace(id) {
+    const p = this.places.get(id)
+    if (!p) return
+    p.group.traverse((o) => o.isMesh && (o.geometry.dispose(), o.userData.own && o.material.dispose()))
+    this.scene.remove(p.group)
+    this.places.delete(id)
   }
   // Builds for at most `ms`. Returns true when everything is ready.
   buildSome(ms) {
@@ -177,7 +183,8 @@ export class View {
     this.weather = k.weather && k.weather !== 'none' ? k.weather : ''
   }
   light(dt, room, focus, time) {
-    const w = MOOD[room] ?? MOOD.dining
+    const mood = this.house.style?.mood ?? MOOD
+    const w = mood[room] ?? Object.values(mood)[0]
     const M = this.mood
     const k = this.snapMood ? 1 : 1 - Math.exp(-4 * dt)
     this.snapMood = false
