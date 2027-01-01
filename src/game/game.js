@@ -3,11 +3,9 @@
 import { Color, Vector3, Quaternion } from 'three'
 import { inputState } from '../input.js'
 import { GIFT_AFTER, PLAYER } from '../shared/balance.js'
-import { BOSSES } from '../shared/bosses.js'
 import { applyHit, INJ } from '../shared/combat.js'
 import { maxHp, walkBonus } from '../shared/classes.js'
 import { COSMETICS, left, lookOf } from '../shared/economy.js'
-import { roomAt as restRoom } from '../shared/layout.js'
 import { EFFECTS, OBJ, OBJ_IDS } from '../shared/objects.js'
 import { line } from '../shared/speech.js'
 import { OBJ_STATES, readSnapshot } from '../shared/stage.js'
@@ -28,6 +26,7 @@ import { Avatar, hatOf } from './avatar.js'
 import { Figures } from './figures.js'
 import { ringAt } from '../shared/hubLayout.js'
 import { TrapView } from './traps.js'
+import { PaneView } from './panes.js'
 
 const v = new Vector3()
 const v2 = new Vector3()
@@ -71,9 +70,11 @@ export class Game {
       hitDoll: (t, d, part, sp, pt) => this.thrownHit(t, d, part, sp, pt),
       rest: (t) => this.rested(t),
       lost: (t) => this.things.remove(t.id),
+      flying: (t, dt) => (this.panes.flying(t, dt), this.hooping(t)),
     })
     this.figures = new Figures(this.scene, this.crowd.blobs)
     this.traps = new TrapView(this)
+    this.panes = new PaneView(this)
     this.peace = false // in the hub: nobody fights
     this.me3 = player.position
     this.board = { b: [], f: [] } // doors and fights with room, see Venue.board
@@ -101,10 +102,11 @@ export class Game {
   // --- Events from the stage ---------------------------------------------------------------------------------------
   on(type, d) {
     const own = this['e_' + type]
-    const fn = own ?? this.traps['e_' + type]
+    const to = own ? this : this.traps['e_' + type] ? this.traps : this.panes
+    const fn = to['e_' + type]
     if (!fn) return
     try {
-      fn.call(own ? this : this.traps, d)
+      fn.call(to, d)
     } catch (err) {
       console.error('[game]', type, err)
     }
@@ -147,6 +149,7 @@ export class Game {
     if (this.mine) this.mine.own = 0
     this.fx.clear()
     this.traps.clear()
+    this.panes.clear()
     this.combat.reset()
     this.setPower(0)
     this.hud.clear()
@@ -172,6 +175,7 @@ export class Game {
     this.beamsDirty = true
     for (const z of w.zones) this.fx.zone(z)
     this.traps.world(w.traps)
+    if (!this.peace) this.panes.world(w.panes)
     placePlayer(w.x, w.y + 0.02, w.z, w.a)
     Object.assign(this.me, { hp: w.hp, st: w.st === 'out' ? 'out' : 'play', hold: 0, holdE: 0 })
     if (w.hold === -1) (this.me.hold = -1), this.hands.hold(this.me.weapon)
@@ -180,6 +184,7 @@ export class Game {
     player.frozen = this.locked || this.me.st === 'out'
     this.hud.health(this.me.hp, true)
     for (const e of w.enemies) if (e.boss && e.st !== 'ko' && e.hpMax !== 100) this.boss = this.dolls.get(e.id)
+    this.e_lift(w.lift ?? null, true)
     this.e_event({ id: w.event, on: w.event ? 1 : 0, quiet: true })
     this.worldReady?.()
   }
@@ -444,6 +449,11 @@ export class Game {
   }
   e_drop(d) {
     // Warning circle, then something comes down or shoots up.
+    if (d.k === 'bolt' || d.k === 'money' || d.k === 'dust') {
+      const [c, s] = { bolt: ['#9fe8ff', 'zap'], money: ['#ffd23d', 'coins'], dust: ['#ffe0b0', 'slam'] }[d.k]
+      this.fx.ring(v.set(d.x, 0.06, d.z), d.k === 'dust' ? 1.5 : 1.1, c, d.t + 0.1, true)
+      return void this.later(d.t, () => (audio.play(s, { at: v.set(d.x, 0.6, d.z) }), d.k === 'bolt' ? this.fx.sparks(v, 30, c) : d.k === 'money' ? this.fx.stars(v, 16, c, 4) : this.fx.dust(d.x, 0.1, d.z, 16, 1.4)))
+    }
     if (d.k === 'ember') {
       this.fx.ring(v.set(d.x, 0.06, d.z), 1.3, '#ff9a3d', d.t + 0.1, true)
       return void this.later(d.t, () => (audio.play('fire', { at: v.set(d.x, 0.4, d.z) }), this.fx.sparks(v, 20)))
@@ -641,13 +651,18 @@ export class Game {
       if (f) (t.bash = true), this.send('bash', { o: f.id, dmg: t.d.dmg, dx: t.vv.x > 0 ? 1 : -1, dz: 0 })
     }
   }
+  // A ball on its way down through a hoop
+  hooping(t) {
+    if (!this.layout.points?.hoops || (t.t !== 'basketball' && t.t !== 'dodgeball') || t.dunked === t.fly || t.b.linvel().y > 0 || t.p.y > 3.3 || t.p.y < 2.5) return
+    for (const o of this.things.list.values()) if (o.t === 'hoop' && o.st === 'fixed' && Math.hypot(o.p.x - t.p.x, o.p.z - t.p.z) < 0.42) return (t.dunked = t.fly), this.send('dunk', { o: t.id })
+  }
   thrownHit(t, d, part, sp, pt) {
     const l = t.vv ?? { x: 0, z: 1 }
     const n = Math.hypot(l.x, l.z) || 1
     this.combat.hit(d, { k: 't', o: t.t, th: t, part, dx: l.x / n, dz: l.z / n, spd: sp, point: pt })
     if (t.fly.hit.size === 5) this.hud.pop('STRIKE!', 'gold')
     const fx = EFFECTS[t.d.fx]
-    return t.fly.curve || fx?.through || (t.d.cls === 'huge' && t.fly.hit.size < 8) || (t.d.cls === 'heavy' && t.fly.hit.size < 3) || (fx?.bounce && t.fly.hit.size < 3)
+    return t.fly.curve || fx?.through || (t.d.cls === 'huge' && t.fly.hit.size < 8) || (t.d.cls === 'heavy' && t.fly.hit.size < 3) || (fx?.bounce && t.fly.hit.size < fx.bounce)
   }
   rested(t) {
     t.smashed = t.bash = false
@@ -806,6 +821,7 @@ export class Game {
       if (h.k === 'shock') audio.play('zap')
       if (h.k === 'fire') audio.play('hiss', { gain: 0.4 })
       if (h.k === 'cold') this.hud.splat('#dff6ff', 0.9), audio.play('freeze', { gain: 0.4 })
+      if (h.k === 'gas' || h.k === 'steam') this.hud.splat(h.k === 'gas' ? '#c9ff9a' : '#ffe3e3', 0.9), audio.play('hiss', { gain: 0.4 })
     }
     if (h.push) {
       const d = Math.hypot(player.position.x - h.x, player.position.z - h.z) || 1
@@ -871,7 +887,7 @@ export class Game {
     this.hud.count(c.left)
     this.hud.cash(c.cash, c.total)
     audio.play('count', { gain: 0.5, group: 'ui', vary: 0.02 })
-    if (c.boss) this.hud.banner(`${BOSSES.find((b) => b.id === c.boss)?.name ?? 'BOSS'} IS OUT!`, 'win'), audio.play('goal', { group: 'ui', gain: 0.8 })
+    if (c.boss) this.hud.banner(`${this.map.bosses.find((b) => b.id === c.boss)?.name ?? 'BOSS'} IS OUT!`, 'win'), audio.play('goal', { group: 'ui', gain: 0.8 })
   }
   e_trick(t) {
     this.hud.pop(t.why, 'gold', t.cash)
@@ -975,6 +991,18 @@ export class Game {
     this.event = ev.on ? ev.id : ''
     this.view.dark = ev.on && ev.id === 'lightsout' ? 1 : 0
     if (ev.on && !ev.quiet) this.hud.banner(ev.name, 'event'), audio.play('event', { group: 'ui', gain: 0.8 })
+  }
+  // The lift of a map with floors: { open, t, in, all, f = this floor, n = how many }
+  e_lift(l, quiet = false) {
+    const was = this.lift
+    this.lift = l && { ...l, until: this.time + l.t }
+    if (!l?.open || (was?.open && !quiet)) return
+    this.platform.soon?.(l.f + 1)
+    if (!quiet) this.hud.banner('DING! THE LIFT IS OPEN!', 'win'), audio.play('ringring', { group: 'ui', gain: 0.9 })
+  }
+  e_ride({ to }) {
+    this.hud.lesson(null)
+    this.platform.ride?.(to)
   }
   e_notice(n) {
     this.hud.toast(n.text)
@@ -1171,11 +1199,12 @@ export class Game {
     }
     const held = this.combat.held
     const d = OBJ[held]
-    const cold = this.room === 'freezer' ? this.traps.fz.c : 0
+    const icy = this.layout.lock?.kind === 'cold' && this.room === this.layout.lock.room
+    const cold = icy ? this.traps.fz.c : 0
     player.speedMul = (1 - cold * 0.35) * (d?.cls === 'huge' ? PLAYER.hugeMul : d?.cls === 'heavy' ? PLAYER.heavyMul : 1) * (this.combat.block ? PLAYER.blockMul : 1) * walkBonus(this.profile)
     const P = player.position
     const wet = player.grounded && this.fx.zoneAt(P.x, P.z, ['slip', 'water', 'foam', 'ice'])
-    player.slippery = wet ? (wet.k === 'water' ? 0.75 : 0.95) : this.room === 'freezer' && player.grounded ? 0.55 : 0
+    player.slippery = wet ? (wet.k === 'water' ? 0.75 : 0.95) : icy && player.grounded ? 0.55 : 0
     if (wet && wet !== this.wetWas && Math.hypot(player.velocity.x, player.velocity.z) > 3) audio.play('slip', { gain: 0.5 }), camKick(0.2, 0, 1.2)
     this.wetWas = wet
     return w
@@ -1189,6 +1218,7 @@ export class Game {
     if (this.view.house.look(room)) this.things.near = this.near
     const seen = this.view.house.seen
     const beat = audio.beat()
+    this.panes.update(w)
     // Ragdolls
     let fighting = 0
     for (const d of this.dolls.values()) {
@@ -1404,13 +1434,16 @@ export class Game {
     this.airT = 0.12
     const p = player.position
     const F = this.fx
-    if (Math.hypot(p.x + 6, p.z + 17) < 17 && this.room === 'kitchen') {
-      const x = [-9.7, -7.9, -6.1, -4.3][(Math.random() * 4) | 0]
-      F.emit(x, 1.25, -18.1, (Math.random() - 0.5) * 0.2, 0.9, 0.1, 1, 1, 1, 0.2, 0.3, 1.5, 0.05, 0, 0.45)
+    const { steam, lock } = this.view.house.style ?? {}
+    if (steam && this.room === steam.room && Math.hypot(p.x - steam.at[0], p.z - steam.at[1]) < steam.at[2]) {
+      const [x, y, z] = steam.spots[(Math.random() * steam.spots.length) | 0]
+      F.emit(x, y, z, (Math.random() - 0.5) * 0.2, 0.9, 0.1, 1, 1, 1, 0.2, 0.3, 1.5, 0.05, 0, 0.45)
     }
-    if (this.room === 'freezer') {
-      F.emit(5.6 + Math.random() * 7, 0.12, -18.4 + Math.random() * 11, (Math.random() - 0.5) * 0.5, 0.03, (Math.random() - 0.5) * 0.5, 0.85, 0.96, 1, 0.16, 1.1, 2.8, 0, 0, 0.35)
-      for (const d of this.dolls.values()) if (d.show && !d.dead && Math.random() < 0.12 && this.layout.roomAt(d.pos.x, d.pos.z) === 'freezer') d.headPos(v), F.emit(v.x + Math.sin(d.yaw) * 0.25, v.y - 0.08, v.z + Math.cos(d.yaw) * 0.25, Math.sin(d.yaw) * 0.5, 0.15, Math.cos(d.yaw) * 0.5, 1, 1, 1, 0.3, 0.14, 0.9, 0, 0, 0.35)
+    const L = this.layout.lock
+    if (lock && L?.kind === 'cold' && this.room === L.room) {
+      const [x, z, w, d] = lock.mist
+      F.emit(x + Math.random() * w, 0.12, z + Math.random() * d, (Math.random() - 0.5) * 0.5, 0.03, (Math.random() - 0.5) * 0.5, 0.85, 0.96, 1, 0.16, 1.1, 2.8, 0, 0, 0.35)
+      for (const d of this.dolls.values()) if (d.show && !d.dead && Math.random() < 0.12 && this.layout.roomAt(d.pos.x, d.pos.z) === L.room) d.headPos(v), F.emit(v.x + Math.sin(d.yaw) * 0.25, v.y - 0.08, v.z + Math.cos(d.yaw) * 0.25, Math.sin(d.yaw) * 0.5, 0.15, Math.cos(d.yaw) * 0.5, 1, 1, 1, 0.3, 0.14, 0.9, 0, 0, 0.35)
     }
   }
   // Hub: snow at the event stand in winter, dust in the lamp light, sparks over the crate and the packs, green wisps round the Landlord
@@ -1526,16 +1559,13 @@ export class Game {
         audio.loop('chatter', Math.min(0.16, this.others.size * 0.02))
         audio.loop('hum', 0.3 * near(p.x, -12.5, 6))
       } else {
-      audio.loop('chatter', 0.4 * alive * calm * (this.room === 'dining' || this.room === 'party' ? 1 : 0.35))
-      audio.loop('sizzle', 0.5 * near(-6, -17, 13))
-      audio.loop('hum', this.room === 'freezer' ? 0.35 : 0.4 * near(9, -13, 7))
-      audio.loop('drip', this.room === 'toilets' ? 0.5 : 0)
-      audio.loop('wind', this.room === 'store' ? 0.25 : 0)
+        const l = this.view.house.style?.loops?.(this.room, near, alive, calm) ?? {}
+        for (const k of ['chatter', 'sizzle', 'hum', 'drip', 'wind']) audio.loop(k, l[k] ?? 0)
       }
     }
     const boss = this.boss && !this.boss.dead && this.bossOn
     if (!boss) this.bossOn = false
-    audio.music(this.cheering ? 'victory' : boss ? (this.boss.boss === 'manager' ? 'final' : 'boss') : this.time < (this.jukeT ?? 0) ? this.jukeSong : 'diner')
+    audio.music(this.cheering ? 'victory' : boss ? (this.boss.boss === this.map?.bosses.at(-1)?.id ? 'final' : 'boss') : this.time < (this.jukeT ?? 0) ? this.jukeSong : 'diner')
   }
   // Fifteen times a second: where we are, and what came to rest
   report(dt) {
@@ -1553,4 +1583,4 @@ export class Game {
     return this.profile?.gift.t >= GIFT_AFTER
   }
 }
-void Color, INJ, camZoom, restRoom
+void Color, INJ, camZoom

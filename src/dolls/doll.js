@@ -309,6 +309,7 @@ export class Doll {
       this.leapT -= dt
       hop = Math.sin((1 - Math.max(0, this.leapT) / 0.55) * PI) * 1.7
     }
+    hop += this.lift ?? 0
     EX.y = this.pose[30] + this.bob
     EX.rx = this.pose[31]
     EX.rz = this.pose[32]
@@ -462,8 +463,8 @@ export class Doll {
     if (k === 'bassdrum' || k === 'barrel') return POSES.drum
     if (k === 'ladder') return POSES.panic
     if (k === 'rail') return POSES.hung
-    if (k === 'fryer') return POSES.dunk
-    if (k === 'cubicle' || k === 'panic' || k === 'oven') return Math.sin(this.t * 11) > 0 ? POSES.bangA : POSES.bangB
+    if (k === 'fryer' || k === 'pool') return POSES.dunk
+    if (['cubicle', 'panic', 'oven', 'locker', 'benches', 'curtain', 'revolve', 'liftbox', 'winlift'].includes(k)) return Math.sin(this.t * 11) > 0 ? POSES.bangA : POSES.bangB
     return POSES.under
   }
   // Kicking, slapping the floor, waving: always moving, never the same twice.

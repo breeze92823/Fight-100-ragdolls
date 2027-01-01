@@ -16,6 +16,7 @@ export const G = {
   DOLL: (B.DOLL << 16) | B.STATIC | B.PROP | B.SMALL | B.DOLL,
   PLAYER: (B.PLAYER << 16) | B.STATIC | B.PROP,
   ENEMY: (B.ENEMY << 16) | B.PROP,
+  RAIL: (B.STATIC << 16) | B.PLAYER, // felt by players only
   RAY: (B.PLAYER << 16) | B.STATIC,
 }
 

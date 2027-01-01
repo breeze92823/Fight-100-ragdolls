@@ -127,7 +127,7 @@ test('only real maps, levels and sizes start, and a level must be unlocked by ev
   const { V, got, enter } = open()
   const a = enter('a')
   enter('b')
-  for (const m of [{ map: 'school', level: 0, size: 1 }, { map: 'x', level: 0, size: 1 }, { map: 'restaurant', level: 0, size: 5 }, { map: 'restaurant', level: 0, size: 16 }, { map: 'restaurant', level: 0.5, size: 1 }, { map: 'restaurant', level: 1, size: 1 }, { map: 'restaurant', level: 9, size: 1 }, { map: 'restaurant', level: -1, size: 1 }, {}, null]) V.message('a', 'start', m), V.tick(0.2)
+  for (const m of [{ map: 'moon', level: 0, size: 1 }, { map: 'constructor', level: 0, size: 1 }, { map: 'x', level: 0, size: 1 }, { map: 'restaurant', level: 0, size: 5 }, { map: 'restaurant', level: 0, size: 16 }, { map: 'restaurant', level: 0.5, size: 1 }, { map: 'restaurant', level: 1, size: 1 }, { map: 'restaurant', level: 9, size: 1 }, { map: 'restaurant', level: -1, size: 1 }, {}, null]) V.message('a', 'start', m), V.tick(0.2)
   assert.equal(V.fights.size, 0)
   clear(a.prof, 0)
   V.message('a', 'start', { map: 'restaurant', level: 1, size: 2 })

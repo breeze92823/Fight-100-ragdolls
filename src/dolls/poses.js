@@ -86,3 +86,5 @@ export const ATTACK_POSE = {
   slide: ['tackleW', 'charge'], icicles: ['overW', 'overS'], plunge: ['punchW', 'punchS'], burst: ['overW', 'overS'], parcels: ['overW', 'overS'], ram: ['tackleW', 'charge'], decoys: ['shock', 'taunt'], bombs: ['swingW', 'swingS'], cakes: ['punchW', 'punchS'],
   soundwave: ['shockwave', 'guitar'], guitarslam: ['overW', 'overS'], hop: ['tackleW', 'leap'], grab: ['shockwave', 'clapB'], guards: ['taunt', 'taunt'], golf: ['swingW', 'swingS'], deskflip: ['tackleW', 'overW'], tantrum: ['overW', 'swingS'], overtime: ['tackleW', 'charge'],
 }
+// Moves of the other maps look like one of those above.
+for (const [k, v] of Object.entries({ whistle: 'guards', gravy: 'trayspin', flasks: 'trays', books: 'trays', shhh: 'deskflip', casepush: 'slam', dodgeballs: 'trays', trophies: 'golf', detention: 'guards', onemore: 'deskflip', papers: 'trays', keyboards: 'trays', whip: 'swipe', floorsparks: 'icicles', spin: 'trayspin', laser: 'soundwave', stones: 'trays', steam: 'slam', suitcases: 'parcels', bellring: 'deskflip', rotorwind: 'soundwave', golds: 'golf', moneyrain: 'guards' })) ATTACK_POSE[k] = ATTACK_POSE[v]

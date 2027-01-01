@@ -6,12 +6,12 @@ import * as audio from '../audio/audio.js'
 import { camKick, camShake, getYaw } from '../camera.js'
 import { COARSE_POINTER } from '../config.js'
 import { J } from '../dolls/parts.js'
-import { addBox, segmentClear } from '../engine/physics.js'
+import { addBox, segmentClear, world } from '../engine/physics.js'
 import { player, shovePlayer } from '../player.js'
-import { DOOR_H } from '../shared/layout.js'
+import { DOOR_H } from '../shared/geo.js'
 import { Nav } from '../shared/nav.js'
 import { OBJ } from '../shared/objects.js'
-import { COMBOS, DOORS, DSTATE, FIRST_COMBO, MACHINE, MACHINES, PINS, SPECIALS, STANDING, TIPS, TWISTS } from '../shared/trapdata.js'
+import { COMBOS, DSTATE, FIRST_COMBO, PINS, SPECIALS, STANDING, TIPS, TWISTS } from '../shared/trapdata.js'
 import { batchMaterial, Kit } from '../world/kit.js'
 import { freezerLesson } from './lessons.js'
 
@@ -37,7 +37,8 @@ const S = { gloss: 0.55 }
 const EYES = 10
 const COLD_WORDS = { sink: 'FILL WITH WATER', stove: 'HEAT THE WATER' }
 const NAME = { water: 'WATER', hot: 'HOT WATER', oil: 'HOT OIL' }
-const INTO = { fryer: 'INTO THE FRYER', oven: 'INTO THE OVEN', cubicle: 'LOCK IN THE CUBICLE', rail: 'HANG ON THE HOOK', panic: 'INTO THE PANIC ROOM' }
+const INTO = { fryer: 'INTO THE FRYER', oven: 'INTO THE OVEN', cubicle: 'LOCK IN THE CUBICLE', rail: 'HANG ON THE HOOK', panic: 'INTO THE PANIC ROOM', locker: 'LOCK IN THE LOCKER', benches: 'FOLD INTO THE BENCHES', revolve: 'INTO THE REVOLVING DOOR', belt: 'ONTO THE PARCEL BELT', copier: 'FACE ON THE COPIER', pool: 'THROW INTO THE POOL', winlift: 'ONTO THE WINDOW LIFT', liftbox: 'SEND HIM FOR A RIDE' }
+const ALONE = { bunsen: ['LIGHT ALL THE BURNERS', 'GAS REFILLING'], cannon: ['FIRE THE BALL CANNON', 'RELOADING'], benches: ['FOLD THE BENCHES', 'UNFOLDING'], curtain: ['DROP THE CURTAIN', 'WINDING UP'], belt: ['START THE BELT', 'BELT COOLING'], heli: ['START THE ROTOR', 'ENGINE COOLING'] } // what it does with empty hands, and while it waits
 
 // --- Models: a door leaf is one metre wide with its hinge at the origin ----------------------------------------------
 const MODELS = {
@@ -83,6 +84,13 @@ const MODELS = {
   hook(k) {
     k.rod([0, 1.35, 0], [0, 0.35, 0], 0.014, STEEL, M)
     k.ring(0.11, 0.022, STEEL, { y: 0.24, arc: 4.4, rz: -2.4, ...M })
+  },
+  button(k) {
+    k.box(0.3, 0.5, 0.06, '#56637a', { r: 0.03, ...S })
+    for (const [y, c] of [[0.1, '#ffd23d'], [-0.1, '#ff5a4f']]) k.cyl(0.07, 0.07, 0.04, c, { y, z: 0.04, rx: H, seg: 14, glow: 0.8 })
+  },
+  steel(k) {
+    MODELS.leaf(k, '#c3a24a', '#8b97a5')
   },
   winch(k) {
     k.box(0.34, 0.44, 0.1, '#3c4657', { r: 0.02 })
@@ -137,17 +145,13 @@ export class TrapView {
     this.iceI.forEach((i) => (this.ice.setMatrixAt(i, ZERO), this.ice.setVisibleAt(i, false)))
     game.scene.add(mesh, this.ice)
     mesh.visible = this.ice.visible = false
-    const inst = (g, color) => {
-      const i = mesh.addInstance(this.geo[g])
-      mesh.setColorAt(i, c.set(color ?? '#ffffff'))
-      mesh.setMatrixAt(i, ZERO)
-      return i
-    }
-    this.doors = DOORS.map((d) => ({ d, s: 0, hp: 100, ang: 1, av: 0, shake: 0, i: [inst(d.cold ? 'cold' : 'leaf'), inst(d.cold ? 'cold' : 'leaf')], bang: -9, box: null, shown: true }))
-    this.mach = new Map(MACHINES.map((x) => [x.id, { m: x, stage: 0, cd: 0, e: 0, sup: 0, t: 0, i: { dial: () => inst('dial'), fuse: () => inst('fuse'), rail: () => inst('hook'), winch: () => inst('winch'), cubicle: () => inst('cub') }[x.k]?.() ?? -1, needle: x.k === 'dial' ? inst('needle') : -1, lamp: x.k === 'sink' || x.k === 'cubicle' ? -1 : inst('lamp') }]))
-    this.eyes = Array.from({ length: EYES }, () => inst('eye'))
+    this.doors = []
+    this.mach = new Map()
+    this.lock = null
+    this.eyes = Array.from({ length: EYES }, () => this.inst('eye'))
     this.fill = new Map()
     this.held = new Set() // dolls held by something
+    this.puffed = new Set() // dolls full of gas
     this.fz = { on: 0, c: 0, cd: 0 }
     this.on = false
     this.t = 0
@@ -159,6 +163,26 @@ export class TrapView {
     } catch {
       this.learned = new Set()
     }
+  }
+  inst(g, color) {
+    const i = this.mesh.addInstance(this.geo[g])
+    this.mesh.setColorAt(i, c.set(color ?? '#ffffff'))
+    this.mesh.setMatrixAt(i, ZERO)
+    return i
+  }
+  // The doors and machines of this floor. Those of the last one go, with their colliders.
+  setLayout(layout) {
+    if (this.layout === layout) return
+    this.layout = layout
+    for (const D of this.doors ?? []) D.i.forEach((i) => this.mesh.deleteInstance(i)), D.box && world.removeCollider(D.box, false)
+    for (const A of this.mach?.values() ?? []) for (const i of [A.i, A.needle, A.lamp]) if (i >= 0) this.mesh.deleteInstance(i)
+    const inst = (g, color) => this.inst(g, color)
+    this.doors = layout.doors.map((d) => ({ d, s: 0, hp: 100, ang: 1, av: 0, shake: 0, i: [0, 1].map(() => inst(d.lift ? 'steel' : d.cold && layout.lock.kind === 'cold' ? 'cold' : 'leaf')), bang: -9, box: null, shown: true }))
+    this.mach = new Map(layout.machines.map((x) => [x.id, { m: x, stage: 0, cd: 0, e: 0, sup: 0, t: 0, i: { dial: () => inst('dial'), fuse: () => inst('fuse'), rail: () => inst('hook'), winch: () => inst('winch'), curtain: () => inst('winch'), liftbox: () => inst('button'), winlift: () => inst('winch'), cubicle: () => inst('cub') }[x.k]?.() ?? -1, needle: x.k === 'dial' ? inst('needle') : -1, lamp: x.k === 'sink' || x.k === 'cubicle' ? -1 : inst('lamp') }]))
+    this.lock = layout.lock ?? null
+    this.nav = null
+    this.cell = -1
+    this.field = undefined
   }
   // Colliders are made with the first fight; closed doors switch theirs on.
   boxes() {
@@ -174,6 +198,7 @@ export class TrapView {
     for (const D of this.doors) D.box?.setEnabled(false)
     this.fill.clear()
     this.held.clear()
+    this.puffed.clear()
     this.guide = null
     this.path.length = 0
     this.holding = -1
@@ -183,6 +208,7 @@ export class TrapView {
   }
   world(w) {
     if (!w) return
+    this.setLayout(this.g.layout)
     this.on = true
     this.boxes()
     this.nav ??= new Nav(this.g.layout)
@@ -221,7 +247,7 @@ export class TrapView {
   see(x, z) {
     const g = this.g
     const seen = g.view.house.seen
-    if (seen.size && !seen.has(g.layout.roomAt(x, z) || 'dining')) return 0
+    if (seen.size && !seen.has(g.layout.roomAt(x, z) || g.layout.main)) return 0
     const d = Math.hypot(x - player.position.x, z - player.position.z)
     return d > 24 ? 0 : d > 12 ? 0.4 : 1
   }
@@ -319,17 +345,100 @@ export class TrapView {
       if (kind === 'fryer') audio.play('sizzleup', { at, gain: 0.6 }), k && F.cloud(x, 1.2, z + 1, 1, '#ffffff', 12 * k, 1.1)
       else if (kind === 'panic') audio.play('poof', { at }), k && F.cloud(x - 0.8, 0.8, z, 1.8, '#ffffff', 26 * k, 1.6)
       else if (kind === 'cubicle') audio.breakSound('wood', at, 0.7)
+      else if (kind === 'locker') audio.breakSound('metal', at, 0.8)
+      else if (kind === 'liftbox') audio.play('ringring', { at, gain: 0.8 })
+      else if (kind === 'pool') audio.play('splash', { at }), F.splashAt(at, '#bfeaff', 40, 4)
+      else if (kind === 'revolve') audio.play('boing', { at, rate: 1.4 })
     } else if (n.k === 'run') audio.play('whistle', { at, rate: 0.6 }), audio.play('scream1', { at, group: 'voice' })
     else if (n.k === 'charge') audio.play('feedback', { at, gain: 0.7 }), (A.shake = 1.1)
-    else if (n.k === 'drop') audio.play('dooropen', { at, rate: 1.5 })
+    else if (n.k === 'drop') {
+      audio.play('dooropen', { at, rate: 1.5 })
+      if (kind === 'curtain') this.g.later(0.45, () => { const [x0, z0, x1, z1] = A.m.area; audio.play('fall0', { at: v.set((x0 + x1) / 2, 1, (z0 + z1) / 2), gain: 1, rate: 0.6 }); for (let i = 0; i < 14; i++) F.cloud((x0 + x1) / 2, 0.9, z0 + ((i + 0.5) * (z1 - z0)) / 14, 0.9, i % 2 ? '#8c3ab5' : '#7a2fa0', 4, 0.9) })
+    }
     else if (n.k === 'break') audio.play('zap', { at }), audio.breakSound('metal', at), k && F.sparks(at, 40 * k, '#9fe8ff'), camShake(0.3 * k)
     else if (n.k === 'fixed' && k) audio.play('charged', { at, gain: 0.4 })
   }
   e_freezer(n) {
     this.setFz(n)
-    const at = v.set(9, 1, -9)
-    if (n.k === 'on') this.act(n.by), audio.play('dial', { at, gain: 1 }), audio.play('freeze', { at, gain: 0.7 }), this.g.hud.pop('FREEZER ON!', 'blue')
+    const { at: where = [9, -9] } = this.g.view.house.style?.lock ?? {}
+    const at = v.set(where[0], 1, where[1])
+    const kind = this.lock?.kind ?? 'cold'
+    if (n.k === 'on') this.act(n.by), audio.play('dial', { at, gain: 1 }), audio.play(kind === 'cold' ? 'freeze' : 'hiss', { at, gain: 0.7 }), this.g.hud.pop({ cold: 'FREEZER ON!', gas: 'GAS ON!', steam: 'STEAM ON!' }[kind], 'blue')
     if (n.k === 'off') audio.play('dial', { at, gain: 0.7, rate: 0.7 })
+  }
+  // The lock-in room did its work: puffed up like a balloon, or cooked pink.
+  e_full({ e, k, t }) {
+    const d = this.g.dolls.get(e)
+    if (!d) return
+    if (k === 'gas') {
+      d.puff = { t: 0, len: t, scale: d.scale }
+      audio.play('squirt', { at: d.pos, rate: 0.6 })
+      this.puffed.add(d)
+    } else audio.play('hiss', { at: d.pos }), this.g.fx.cloud(d.pos.x, 0.8, d.pos.z, 1, '#ffd9e4', 12, 1.2)
+  }
+  drawPuffed(dt) {
+    for (const d of this.puffed) {
+      const f = d.puff
+      f.t += dt
+      const u = Math.min(1, f.t / f.len)
+      d.scale = f.scale * (1 + 0.34 * Math.sin(Math.min(1, u * 1.3) * PI * 0.5) * (u < 0.97 ? 1 : 0))
+      d.lift = u < 1 ? Math.sin(u * PI * 0.55) * 1.1 : 0
+      if (u < 1 && this.g.dolls.has(d.id) && !d.dead && d.mode !== 'rag') continue
+      d.scale = f.scale
+      d.lift = 0
+      this.puffed.delete(d)
+      audio.play('b_balloon', { at: d.pos, rate: 0.7 })
+    }
+  }
+  e_shotball({ m: id, x, z, t }) {
+    const A = this.mach.get(id)
+    if (!A) return
+    const F = this.g.fx
+    audio.play('boom', { at: v.set(A.m.x, 1, A.m.z), gain: 0.5, rate: 1.8 })
+    const from = [A.m.x + Math.sin(A.m.a) * 0.7, A.m.z + Math.cos(A.m.a) * 0.7]
+    for (let i = 0; i < 5; i++) this.g.later((t * i) / 5, () => F.emit(from[0] + ((x - from[0]) * i) / 5, 1.1 + Math.sin((i / 5) * PI) * 0.5, from[1] + ((z - from[1]) * i) / 5, 0, 0, 0, 0.9, 0.28, 0.18, 1, 0.14, 0.16, 0))
+    this.g.later(t, () => audio.play('boing', { at: v.set(x, 1, z), gain: 0.6, rate: 1.3 }))
+  }
+  e_dunk({ x, z }) {
+    this.g.fx.confetti(v.set(x, 2.6, z), 50, 2)
+    audio.play('cheer', { at: v, gain: 0.8, group: 'voice' })
+  }
+  e_whistle({ e }) {
+    audio.play('whistle', { at: this.g.dolls.get(e)?.pos ?? player.position, gain: 1 })
+  }
+  e_ring() {
+    audio.play('ringring', { gain: 0.9, group: 'ui' })
+  }
+  e_locked({ t }) {
+    this.g.hud.pop(`DOORS LOCKED  ${t} s`, 'red')
+    audio.play('doorshut', { gain: 0.9 })
+  }
+  // A line on the floor, then the beam
+  e_laser(n) {
+    const F = this.g.fx
+    const dot = (k, big) => { for (let u = 0.6; u < n.l; u += big ? 0.35 : 0.7) F.emit(n.x + Math.sin(n.a) * u, big ? 1.1 : 0.08, n.z + Math.cos(n.a) * u, 0, 0, 0, 1, big ? 0.35 : 0.2, 0.25, 1, big ? 0.3 : 0.14, k, 0) }
+    for (let i = 0; i < 4; i++) this.g.later((n.t * i) / 4, () => dot(0.3, false))
+    audio.play('charged', { at: v.set(n.x, 1, n.z), gain: 0.6 })
+    this.g.later(n.t, () => (dot(0.28, true), audio.play('zap', { at: v.set(n.x, 1, n.z), gain: 1, rate: 0.7 })))
+  }
+  e_gust({ x, z }) {
+    const F = this.g.fx
+    audio.play('swishL', { at: v.set(x, 1.5, z), gain: 1, rate: 0.5 })
+    for (let i = F.count(40); i > 0; i--) { const a = Math.random() * 6.28; F.emit(x + Math.sin(a) * 1.5, 0.3 + Math.random() * 1.8, z + Math.cos(a) * 1.5, Math.sin(a) * 11, 0.3, Math.cos(a) * 11, 1, 1, 1, 0.5, 0.12, 0.7, 0) }
+    F.ring(v.set(x, 0.1, z), 7, '#ffffff', 0.6, true)
+  }
+  e_scan({ x, z }) {
+    audio.play('zap', { at: v.set(x, 1, z), gain: 0.7, rate: 1.5 })
+    this.g.fx.flash(v, 2, '#6bff9a', 0.2)
+  }
+  e_copy({ e, by }) {
+    const d = this.g.dolls.get(e)
+    if (!d) return
+    this.act(by)
+    this.g.fx.flash(d.center(v), 2.4, '#dfffe8', 0.25)
+    audio.play('coin', { at: d.pos, rate: 0.6 })
+    for (let i = 0; i < 10; i++) this.g.fx.bit(d.pos.x, 1.1, d.pos.z, (Math.random() - 0.5) * 3, 1.5 + Math.random() * 2, (Math.random() - 0.5) * 3, 0.14, 0.004, 0.1, '#ffffff', 2.6, 1)
+    if (by === this.g.id) this.g.hud.pop('SAY CHEESE!', 'gold')
   }
   e_trap(n, quiet) {
     const g = this.g
@@ -488,11 +597,12 @@ export class TrapView {
     const { k } = A.m
     const wait = Math.ceil(A.cd - this.g.time)
     if (k === 'dial') {
-      if (this.fz.on) return 'TURN THE COLD OFF'
+      const K = { cold: ['TURN THE COLD OFF', 'DEFROSTING', 'FREEZER', 'TURN TO FREEZING'], gas: ['SHUT THE GAS TAP', 'AIRING THE LAB', 'LAB', 'OPEN THE GAS TAP'], steam: ['TURN THE STEAM OFF', 'COOLING DOWN', 'STEAM ROOM', 'FULL STEAM!'] }[this.lock.kind]
+      if (this.fz.on) return K[0]
       const cd = Math.ceil(this.fz.cd - this.g.time)
-      if (cd > 0) return `DEFROSTING  ${cd} s`
+      if (cd > 0) return `${K[1]}  ${cd} s`
       const n = this.doors.filter((D) => D.d.cold && D.s === 0).length
-      return n ? `SHUT ${n} FREEZER DOOR${n > 1 ? 'S' : ''} FIRST` : 'TURN TO FREEZING'
+      return n ? `SHUT ${n} ${this.g.layout.rooms.find((r) => r.id === this.lock.room).name.toUpperCase()} DOOR${n > 1 ? 'S' : ''} FIRST` : K[3]
     }
     if (A.stage === 3) return `BROKEN  ${Math.max(1, wait)} s`
     if (me.holdE) return INTO[k] && !(k === 'rail' && A.e) ? (wait > 0 ? `NOT READY  ${wait} s` : INTO[k]) : ''
@@ -503,6 +613,8 @@ export class TrapView {
       if (k === 'stove') return f === 'water' ? COLD_WORDS.stove : ''
       if (k === 'fryer') return f === 'oil' ? '' : 'DIP INTO THE HOT OIL'
     }
+    if (ALONE[k]) return wait > 0 ? `${ALONE[k][1]}  ${wait} s` : ALONE[k][0]
+    if (k === 'locker' && A.e) return 'KICK THE LOCKER!'
     if (k === 'fuse') return 'BREAK THE FUSE BOX'
     if (k === 'amp') return wait > 0 ? `COOLING DOWN  ${wait} s` : 'TURN IT TO THE MAXIMUM'
     if (k === 'winch') return wait > 0 ? `WINDING UP  ${wait} s` : 'DROP THE STAGE LIGHTS'
@@ -524,7 +636,7 @@ export class TrapView {
     }
     if (best) {
       const { m: x } = best.A
-      const size = { dial: [0.5, 0.64, 0.12], fuse: [0.54, 0.74, 0.18], winch: [0.4, 0.5, 0.3], rail: [0.5, 0.7, 0.5], amp: [1.1, 1, 0.6], sink: [1, 0.3, 0.5], stove: [1.6, 0.3, 0.8], fryer: [2.2, 0.3, 0.8], oven: [0.8, 0.6, 0.12], cubicle: [0.9, 1.9, 0.1], panic: [1.2, 2, 0.2], fridge: [1.9, 2.1, 0.5] }[x.k] ?? [0.8, 0.8, 0.8]
+      const size = { dial: [0.5, 0.64, 0.12], fuse: [0.54, 0.74, 0.18], winch: [0.4, 0.5, 0.3], rail: [0.5, 0.7, 0.5], amp: [1.1, 1, 0.6], sink: [1, 0.3, 0.5], stove: [1.6, 0.3, 0.8], fryer: [2.2, 0.3, 0.8], oven: [0.8, 0.6, 0.12], cubicle: [0.9, 1.9, 0.1], locker: [0.6, 1.9, 0.1], bunsen: [5.6, 0.35, 0.6], boiler: [1.8, 1.8, 0.2], cannon: [1.1, 0.8, 1], benches: [9.8, 1.2, 0.3], curtain: [0.4, 0.5, 0.3], revolve: [2.6, 2.4, 0.3], belt: [6.8, 0.3, 1.1], copier: [1.5, 0.3, 0.9], pool: [0.3, 0.5, 5.6], winlift: [0.4, 0.5, 0.3], liftbox: [0.34, 0.54, 0.12], heli: [0.3, 1.4, 1.2], panic: [1.2, 2, 0.2], fridge: [1.9, 2.1, 0.5] }[x.k] ?? [0.8, 0.8, 0.8]
       const o = this.kitAim
       o.d.size = size
       o.p.set(x.x, x.y, x.z)
@@ -533,7 +645,7 @@ export class TrapView {
       return best
     }
     for (const D of this.doors) {
-      if (D.s === 3) continue
+      if (D.s === 3 || D.d.lift) continue
       v.set(D.d.x, 1.35, D.d.z).sub(eye)
       const l = v.length()
       if (l > 3) continue
@@ -578,6 +690,7 @@ export class TrapView {
     const feel = (mat) => (audio.impact(mat, p, 0.9), g.hands.hitStop(0.7), g.freeze(35), camKick(0.2), true)
     for (const D of this.doors) {
       const { d } = D
+      if (d.lift) continue
       const across = d.axis === 'x' ? [eye.z - d.z, dir.z, eye.x - d.x, dir.x] : [eye.x - d.x, dir.x, eye.z - d.z, dir.z]
       if (D.s === 1 || D.s === 2) {
         const t = -across[0] / (across[1] || 1e-6)
@@ -593,11 +706,12 @@ export class TrapView {
       }
     }
     for (const A of this.mach.values()) {
-      if (!A.m.hp || A.stage === 3) continue
-      const w = { stove: 2.8, fryer: 1.2, fridge: 1 }[A.m.k]
+      if ((!A.m.hp && !(A.m.k === 'locker' && A.e)) || A.stage === 3) continue
+      const w = { stove: 2.8, fryer: 1.2, fridge: 1, boiler: 1.1, locker: 0.5 }[A.m.k]
       const dx = Math.abs(p.x - A.m.x)
       const dz = Math.abs(p.z - A.m.z)
-      if ((A.m.a ? dz : dx) > w || (A.m.a ? dx : dz) > 0.75 || p.y > 2.4) continue
+      const side = Math.abs(Math.sin(A.m.a)) > 0.5 // stands across
+      if ((side ? dz : dx) > w || (side ? dx : dz) > 0.75 || p.y > 2.4) continue
       g.send('operate', { id: A.m.id, do: 'bash', dmg, hard })
       return feel('metal')
     }
@@ -661,6 +775,7 @@ export class TrapView {
     }
     for (const A of this.mach.values()) this.drawMach(A, dt, seen)
     this.drawHeld(dt)
+    if (this.puffed.size) this.drawPuffed(dt)
     this.drawIce()
     this.drawEyes()
     this.air(dt)
@@ -679,7 +794,7 @@ export class TrapView {
     q.setFromAxisAngle(Y, x.a)
     const wob = A.shake > 0 ? Math.sin(this.t * 60) * 0.012 : 0
     if (A.i >= 0) {
-      if (x.k === 'cubicle') this.mesh.setMatrixAt(A.i, A.e ? m.compose(v.set(-24.86, 0.02, x.z), q.identity(), s1.setScalar(1)) : ZERO)
+      if (x.k === 'cubicle') this.mesh.setMatrixAt(A.i, A.e ? m.compose(v.set(x.x + 0.04, 0.02, x.z), q.identity(), s1.setScalar(1)) : ZERO)
       else this.mesh.setMatrixAt(A.i, m.compose(v.set(x.x + wob, x.y, x.z), q, s1.setScalar(1)))
       q.setFromAxisAngle(Y, x.a)
     }
@@ -789,8 +904,9 @@ export class TrapView {
     const F = g.fx
     const p = player.position
     const near = (x, z, r) => Math.max(0, 1 - Math.hypot(p.x - x, p.z - z) / r)
-    audio.loop('freezer', this.fz.on ? 0.25 + 0.5 * near(9, -13, 14) * (0.4 + this.fz.c) : 0)
-    audio.loop('fry', this.mach.get('fryer').e ? 0.7 * near(-1.4, -17, 14) : 0)
+    const { lock, fry } = g.view.house.style ?? {}
+    audio.loop('freezer', this.fz.on && lock ? 0.25 + 0.5 * near(...lock.at, 14) * (0.4 + this.fz.c) : 0)
+    audio.loop('fry', fry && this.mach.get('fryer')?.e ? 0.7 * near(...fry, 14) : 0)
     if ((this.airT = (this.airT ?? 0) - dt) > 0) return
     this.airT = 0.1
     const f = this.fillOf()
@@ -801,7 +917,7 @@ export class TrapView {
       const t = g.things.list.get(o.hold)
       if (t && Math.random() < 0.5) F.emit(o.avatar.pos.x + Math.sin(o.avatar.yaw) * 0.4, o.avatar.pos.y + 1.4, o.avatar.pos.z + Math.cos(o.avatar.yaw) * 0.4, 0, 0.6, 0, 1, 1, 1, 0.4, 0.15, 0.8, 0, 0, 0.4)
     }
-    if (this.fz.c > 0.05 && g.view.house.seen.has('freezer')) for (let i = F.count(1 + this.fz.c * 3); i > 0; i--) F.emit(5.4 + Math.random() * 7.2, 0.15 + Math.random() * 1.6, -18.6 + Math.random() * 11.2, (Math.random() - 0.5) * 1.6, -0.1, (Math.random() - 0.5) * 1.6, 0.88, 0.97, 1, 0.26, i % 2 ? 0.05 : 0.8, 1.6, 0, 0, i % 2 ? 0 : 0.5)
+    if (this.fz.c > 0.05 && lock && g.view.house.seen.has(this.lock?.room)) for (let i = F.count(1 + this.fz.c * 3); i > 0; i--) F.emit(lock.air[0] + Math.random() * lock.air[2], 0.15 + Math.random() * 1.6, lock.air[1] + Math.random() * lock.air[3], (Math.random() - 0.5) * 1.6, -0.1, (Math.random() - 0.5) * 1.6, ...(lock.color ?? [0.88, 0.97, 1]), 0.26, i % 2 ? 0.05 : 0.8, 1.6, 0, 0, i % 2 ? 0 : 0.5)
     for (const D of this.doors) if (D.d.cold && D.s === 1 && this.fz.c > 0.2 && Math.random() < 0.3 * this.see(D.d.x, D.d.z)) F.emit(D.d.x + (D.d.nz ? (Math.random() - 0.5) * 2 : 0), 0.08, D.d.z + (D.d.nx ? (Math.random() - 0.5) * 2 : 0), D.d.nx * (Math.random() - 0.5), 0.05, D.d.nz * (Math.random() - 0.5), 0.9, 0.98, 1, 0.3, 0.5, 1.6, 0, 0, 0.4)
     for (const d of g.dolls.values()) {
       if (!d.show || d.dead) continue
@@ -817,14 +933,21 @@ export class TrapView {
   teach() {
     const g = this.g
     const show = (l) => (g.hud.lesson(l?.text ?? null), (this.guide = l?.to ?? null), this.trace())
-    if (this.learned.has('freezer') || !g.profile || g.me.st !== 'play') return show(null)
+    const L = g.lift
+    if (L?.open && g.me.st === 'play') {
+      const r = g.layout.rooms.find((q) => q.id === 'lift')
+      const left = Math.ceil(L.until - g.time)
+      const text = L.t > 0 ? ['The lift leaves in ', String(Math.max(0, left)), L.all > 1 ? `   ${L.in} of ${L.all} inside` : ''] : ['Floor done! Get into the ', 'LIFT', '']
+      return show({ text, to: g.layout.roomAt(player.position.x, player.position.z) === 'lift' ? undefined : { x: (r.x0 + r.x1) / 2, z: (r.z0 + r.z1) / 2, r: 0.8 } })
+    }
+    if (this.lock?.kind !== 'cold' || this.learned.has('freezer') || !g.profile || g.me.st !== 'play') return show(null)
     let inside = 0
     let solid = 0
     let busy = 0
     for (const d of g.dolls.values()) {
       if (d.dead) continue
       if (d.angry && d.onMe) busy++
-      if (g.layout.roomAt(d.pos.x, d.pos.z) !== 'freezer' || d.boss) continue
+      if (g.layout.roomAt(d.pos.x, d.pos.z) !== this.lock.room || d.boss) continue
       inside++
       if (d.extra & 128) solid++
     }
@@ -834,7 +957,7 @@ export class TrapView {
     const kos = g.profile.run.kos ?? 0
     const l = kos < 4 ? null : freezerLesson({
       left: 100 - kos, boss: g.bossOn, busy: busy > 1 && !g.me.holdE, inside, solid, on: this.fz.on, cold: this.fz.c, cd: Math.max(0, this.fz.cd - g.time),
-      doors: this.doors.filter((D) => D.d.cold).map((D) => ({ x: D.d.x, z: D.d.z, open: D.s === 0 || D.s === 3 })), dials: MACHINES.filter((x) => x.k === 'dial').map((x) => ({ x: x.x + Math.sin(x.a), z: x.z + Math.cos(x.a) })), me: { x: p.x, z: p.z, cold: g.layout.roomAt(p.x, p.z) === 'freezer' },
+      doors: this.doors.filter((D) => D.d.cold).map((D) => ({ x: D.d.x, z: D.d.z, open: D.s === 0 || D.s === 3 })), dials: this.layout.machines.filter((x) => x.k === 'dial').map((x) => ({ x: x.x + Math.sin(x.a), z: x.z + Math.cos(x.a) })), me: { x: p.x, z: p.z, cold: g.layout.roomAt(p.x, p.z) === this.lock.room }, out: this.lock.out,
     })
     show(l)
   }
@@ -878,4 +1001,4 @@ export class TrapView {
 }
 const OUT = { x: 0, z: 0 }
 const Q3 = new Quaternion()
-void DSTATE, MACHINE, getYaw
+void DSTATE, getYaw

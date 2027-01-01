@@ -2,7 +2,6 @@
 // what is near, blocks part of the attacks, eats when hurt. Used by the balance runs, the tests and
 // the server load test.
 import { CLASS, MOVES, PLAYER } from '../src/shared/balance.js'
-import { BOSSES } from '../src/shared/bosses.js'
 import { left } from '../src/shared/economy.js'
 import { EFFECTS, OBJ } from '../src/shared/objects.js'
 import { rng } from '../src/shared/rng.js'
@@ -14,7 +13,9 @@ export const SKILL = {
   good: { land: 0.78, block: 0.65, think: 0.45, idle: 0.1, look: 0.05 },
 }
 export class Bot {
-  constructor(stage, id, skill = 'average', seed = 1) {
+  // windows: throws everybody out of a window whenever that is possible (Tower)
+  constructor(stage, id, skill = 'average', seed = 1, windows = false) {
+    this.windows = windows
     this.S = stage
     this.id = id
     this.k = SKILL[skill]
@@ -57,6 +58,18 @@ export class Bot {
         this.threat = null
       } else if (th.on) return this.pose(p, e.x, e.z, 0, dt)
     }
+    if (p.holdE && this.pane) {
+      const { d } = this.pane
+      const [x, z] = d.axis === 'x' ? [d.x, d.z - d.s * 1.5] : [d.x - d.s * 1.5, d.z]
+      const to = d.axis === 'x' ? [0, d.s] : [d.s, 0]
+      if (S.t > this.goT || Math.hypot(x - p.x, z - p.z) < 0.7) {
+        this.pane = null
+        this.log.out = (this.log.out ?? 0) + 1
+        this.pose(p, p.x + to[0], p.z + to[1], 0, dt)
+        return this.send('throw', { vx: to[0] * 9, vy: 3, vz: to[1] * 9 }), void (this.wait = 0.5)
+      }
+      return this.pose(p, x, z, PLAYER.walk * PLAYER.hugeMul, dt)
+    }
     // Carrying somebody to a machine
     if (p.holdE && this.goTo) {
       const M = this.goTo
@@ -65,6 +78,14 @@ export class Bot {
       if (S.t > this.goT) return this.send('throw', { vx: Math.sin(p.a) * 8, vy: 3, vz: Math.cos(p.a) * 8 }), (this.goTo = null), void (this.wait = 0.5)
       if (Math.hypot(x - p.x, z - p.z) < 1.3) return this.send('operate', { id: M.id, do: 'use' }), (this.goTo = null), (this.log.traps = (this.log.traps ?? 0) + 1), void (this.wait = 0.6)
       return this.pose(p, x, z, PLAYER.walk * PLAYER.hugeMul, dt)
+    }
+    // The lift is open: in, and wait
+    if (S.lift?.open) {
+      const r = S.L.rooms.find((q) => q.id === 'lift')
+      const x = (r.x0 + r.x1) / 2
+      const z = (r.z0 + r.z1) / 2
+      if (Math.hypot(x - p.x, z - p.z) < 0.9) return void (this.wait = 0.3)
+      return this.pose(p, x, z, PLAYER.sprint, dt)
     }
     // Hungry?
     if (p.hp < 85) {
@@ -91,7 +112,7 @@ export class Bot {
         if (q.st === 'ko' || q.immune) continue
         let s = Math.hypot(q.x - p.x, q.z - p.z) * (S.nav.ray(p.x, p.z, q.x, q.z) > 0.98 ? 1 : 1.9)
         if (q.tgt === this.id && q.anger) s -= 5
-        if (q.boss) s -= p.prof.run.boss === q.bossN && left(p.prof) <= BOSSES[q.bossN].at ? 40 : -60
+        if (q.boss) s -= p.prof.run.boss === q.bossN && left(p.prof) <= S.M.bosses[q.bossN].at ? 40 : -60
         if (q.id === was) s -= 2
         if (s < best) (best = s), (e = q)
       }
@@ -139,6 +160,13 @@ export class Bot {
     }
     const reach = o ? CLASS[o.cls].reach : 1.95
     if (d > reach - 0.35) return this.pose(p, e.x, e.z, d > 5 ? PLAYER.sprint : PLAYER.walk, dt)
+    if (this.windows && !p.holdE && !e.boss && e.sp !== 'big' && (e.st === 'dazed' || e.st === 'down')) {
+      const P = S.panes.list.filter((q) => q.d.out && q.s !== 3).sort((a, b) => Math.hypot(a.d.x - p.x, a.d.z - p.z) - Math.hypot(b.d.x - p.x, b.d.z - p.z))[0]
+      if (P && Math.hypot(P.d.x - p.x, P.d.z - p.z) < 13) {
+        this.send('grabE', { e: e.id })
+        if (p.holdE) return (this.pane = P), (this.goT = S.t + 6), void (this.wait = 0.2)
+      }
+    }
     // Sometimes a fallen one goes into a machine close by.
     if (!p.holdE && !e.boss && e.sp !== 'big' && (e.st === 'dazed' || e.st === 'down') && S.t > (this.trapT ?? 0)) {
       this.trapT = S.t + 5

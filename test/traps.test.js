@@ -2,11 +2,13 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { TICK } from '../src/shared/balance.js'
 import { act, newProfile, readProfile } from '../src/shared/economy.js'
-import { RESTAURANT } from '../src/shared/layout.js'
+import { RESTAURANT } from '../src/shared/maps/restaurant.js'
 import { readSnapshot, Stage } from '../src/shared/stage.js'
 import { freezerLesson } from '../src/game/lessons.js'
-import { COMBOS, DOORS, MACHINES, twistOf, UPGRADES } from '../src/shared/trapdata.js'
+import { COMBOS, twistOf, UPGRADES } from '../src/shared/trapdata.js'
 
+const [LAYOUT] = RESTAURANT.floors
+const { doors: DOORS, machines: MACHINES } = LAYOUT
 const FREEZER = DOORS.filter((d) => d.cold).map((d) => d.i)
 function setup({ alive = 0, seed = 5, left = 80 } = {}) {
   const log = []
@@ -23,7 +25,7 @@ function setup({ alive = 0, seed = 5, left = 80 } = {}) {
     e.until = 1e9
     return e
   }
-  const stand = (x, z, a = 0) => Object.assign(p, { x, z, a, room: RESTAURANT.roomAt(x, z), budget: 20 })
+  const stand = (x, z, a = 0) => Object.assign(p, { x, z, a, room: LAYOUT.roomAt(x, z), budget: 20 })
   const run = (s) => { for (let t = 0; t < s; t += TICK) S.tick(TICK) }
   const op = (id, x = {}) => ((p.budget = 20), S.message('a', 'operate', { id, do: 'use', ...x }))
   const got = (t) => log.filter((l) => l[0] === t).map((l) => l[1])
@@ -263,8 +265,9 @@ test('water, foam, flour, cold and a live cable make their combos', () => {
 })
 test('all ten combos can be made and pay once for the discovery', () => {
   const { T, p, got } = setup()
-  for (const id in COMBOS) T.combo(p, id, 0, 0), T.combo(p, id, 0, 0)
-  assert.equal(Object.keys(COMBOS).length, 10)
+  const here = Object.keys(COMBOS).filter((id) => !COMBOS[id].map) // the others belong to other maps
+  for (const id of here) T.combo(p, id, 0, 0), T.combo(p, id, 0, 0)
+  assert.equal(here.length, 10)
   assert.equal(got('recipe').length, 10)
   assert.equal(p.prof.recipes.flambe, 1)
 })

@@ -19,7 +19,8 @@ const X = new Vector3(1, 0, 0)
 const Y = new Vector3(0, 1, 0)
 const LAY = new Quaternion().setFromAxisAngle(X, -Math.PI / 2)
 const LEAN = new Quaternion().setFromAxisAngle(X, -0.2)
-const ROUND = new Set(['plate', 'cymbal', 'cheese', 'tyre', 'table', 'stool', 'barrel', 'can', 'pot', 'bucket', 'glass', 'drum', 'woodstool', 'soda', 'bin', 'gasbottle', 'globe', 'head', 'extinguisher'])
+const ROUND = new Set(['plate', 'cymbal', 'cheese', 'tyre', 'table', 'stool', 'barrel', 'can', 'pot', 'bucket', 'glass', 'drum', 'woodstool', 'soda', 'bin', 'gasbottle', 'globe', 'head', 'extinguisher', 'jelly', 'gravypot', 'schoolbell', 'skull', 'flaskgreen', 'flaskorange', 'flaskpurple', 'stanchion', 'robot', 'coolant', 'dome', 'waterbottle', 'wheel', 'mailsack', 'bathbomb', 'patioheater'])
+const BALLS = new Set(['dodgeball', 'basketball', 'bowlingball'])
 const BRITTLE = ['glass', 'ceramic', 'ice', 'food', 'balloon']
 export const STATE = ['placed', 'fixed', 'loose', 'held', 'fly', 'gone']
 
@@ -50,11 +51,12 @@ export class Things {
     this.flying = new Set()
     this.moving = new Set()
     this.maxMoving = 120
+    this.main = '' // the room that counts when none fits
     this.sharp = 13 // farther things use the low-detail model
     this.reach = 13 // metres round the player in which things have a body
     this.near = 99 // small things farther away than this are not drawn
     scene.add(this.mesh, this.glass)
-    onTick(() => this.before())
+    onTick((dt) => this.before(dt))
     afterTick((dt) => this.after(dt))
   }
   inst(g) {
@@ -112,9 +114,9 @@ export class Things {
     if (!fixed && !x2.awake) desc.setSleeping(true)
     const b = world.createRigidBody(desc)
     const k = 0.96
-    const c = ROUND.has(t.t) ? RAPIER.ColliderDesc.cylinder((h / 2) * 0.99, (Math.min(w, d) / 2) * k) : RAPIER.ColliderDesc.cuboid((w / 2) * k, (h / 2) * 0.99, (d / 2) * k)
+    const c = BALLS.has(t.t) ? RAPIER.ColliderDesc.ball(h / 2) : ROUND.has(t.t) ? RAPIER.ColliderDesc.cylinder((h / 2) * 0.99, (Math.min(w, d) / 2) * k) : RAPIER.ColliderDesc.cuboid((w / 2) * k, (h / 2) * 0.99, (d / 2) * k)
     const small = t.big < 0.75 && t.d.cls !== 'huge'
-    c.setMass(Math.max(0.2, t.d.kg)).setFriction(t.d.mat === 'ice' ? 0.05 : 0.7).setRestitution(t.d.mat === 'rubber' || t.d.mat === 'plastic' ? 0.4 : 0.18).setCollisionGroups(small ? G.SMALL : G.PROP)
+    c.setMass(Math.max(0.2, t.d.kg)).setFriction(t.d.mat === 'ice' ? 0.05 : 0.7).setRestitution(EFFECTS[t.d.fx]?.ball ? 0.72 : t.d.mat === 'rubber' || t.d.mat === 'plastic' ? 0.4 : 0.18).setCollisionGroups(small ? G.SMALL : G.PROP)
     world.createCollider(c, b)
     b.userData = t
     t.b = b
@@ -155,8 +157,9 @@ export class Things {
   }
 
   // --- Physics ticks ---------------------------------------------------------------------------------------------------
-  before() {
+  before(dt) {
     for (const t of this.moving) if (t.b) t.pp.copy(t.p), t.pq.copy(t.q)
+    for (const t of this.flying) if (t.b && t.fly?.own) this.hooks.flying(t, dt)
   }
   after(dt) {
     world.forEachActiveRigidBody((b) => {
@@ -214,6 +217,10 @@ export class Things {
         f.hit.add(d.id)
         const keep = this.hooks.hitDoll(t, d, part, sp, HP)
         if (!t.b) return
+        if (keep && EFFECTS[t.d.fx]?.ball) {
+          this.toNext(t, d)
+          break
+        }
         if (!keep) {
           // Bounces off
           const l = t.b.linvel()
@@ -231,6 +238,22 @@ export class Things {
       this.flying.delete(t)
       if (f.own) this.hooks.rest(t)
     }
+  }
+  // A ball goes on to the nearest one it has not hit yet, in a low arc.
+  toNext(t, from) {
+    let best = null
+    let bd = 7
+    for (const d of this.hooks.dolls()) {
+      if (d === from || t.fly.hit.has(d.id) || d.st === 'ko' || !d.show || d.mode === 'rag') continue
+      const l = Math.hypot(d.pos.x - t.p.x, d.pos.z - t.p.z)
+      if (l > 0.5 && l < bd) (bd = l), (best = d)
+    }
+    const a = Math.random() * 6.28
+    const [dx, dz] = best ? [(best.pos.x - t.p.x) / bd, (best.pos.z - t.p.z) / bd] : [Math.sin(a), Math.cos(a)]
+    const sp = best ? 11 : 4
+    const T = bd / sp
+    t.b.setLinvel({ x: dx * sp, y: best ? (best.pos.y + 1.15 - t.p.y) / T + 9.8 * T * 0.5 : 3, z: dz * sp }, true)
+    t.fly.t = Math.min(t.fly.t, 1.5)
   }
   // Did the path of this tick touch the doll? Returns the part, HP = the point.
   touch(t, d) {
@@ -406,7 +429,7 @@ export class Things {
         const away = Math.max(Math.abs(t.p.x - cam.x), Math.abs(t.p.z - cam.z))
         if (t.b && away > this.reach + 2 && !t.fly && !this.moving.has(t)) this.unbody(t)
         else if (!t.b && away < this.reach && t.st !== 'gone' && t.st !== 'fly') this.body(t)
-        this.show(t, !far && (!seen.size || seen.has(roomAt(t.p.x, t.p.z) || 'dining')))
+        this.show(t, !far && (!seen.size || seen.has(roomAt(t.p.x, t.p.z) || this.main)))
       }
     }
   }

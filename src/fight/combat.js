@@ -233,6 +233,13 @@ export class Combat {
     const reach = o.reach
     v.copy(eye).addScaledVector(dir, Math.min(reach, 1.7))
     if (g.traps.struck(v, o, eye, dir)) return
+    const pane = g.panes.near(v, o.k === 'w' ? 0.7 : 0.5)
+    if (pane) {
+      g.send('pane', { i: pane.d.i })
+      audio.impact('glass', v, 0.9)
+      g.hands.hitStop(0.5)
+      return camKick(0.2)
+    }
     const f = g.things.fixedNear(v, o.k === 'w' ? 0.75 : 0.45)
     if (f) {
       const dmg = o.k === 'w' ? OBJ[o.o].dmg * 0.6 : MOVES[o.mv].dmg

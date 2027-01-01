@@ -1,8 +1,8 @@
 // The start window: choose a map, then players and difficulty; or join a fight that is going on.
 import { LEVELS, teamCash } from '../shared/balance.js'
-import { unlocked } from '../shared/economy.js'
+import { bestTime, unlocked } from '../shared/economy.js'
 import { MAPS, SIZES } from '../shared/maps.js'
-import { button, el } from './dom.js'
+import { button, el, time } from './dom.js'
 import { LEVEL_ART, LOCK, MAP_ART } from './mapart.js'
 
 const STORE = 'f100-start'
@@ -38,6 +38,8 @@ export class StartWin {
     const cards = MAPS.map((m) => {
       const c = button('map' + (m.ready ? '' : '.locked'), { title: m.name }, () => m.ready && this.go({ map: m.id, page: 'setup' }))
       c.append(el('span.art', { html: MAP_ART[m.id] }), ...(m.ready ? [] : [el('span.lock', { html: LOCK }), el('i', { text: 'COMING SOON' })]), el('b', { text: m.name }))
+      const best = bestTime(this.w.p, m.id)
+      if (m.ready && best) c.append(el('em', { text: `BEST ${time(best)}` }))
       return c
     })
     return [this.w.head('SELECT MAP', LEVEL_ART[0]), el('div.wbody', {}, el('div.maps', {}, cards), ...this.running())]

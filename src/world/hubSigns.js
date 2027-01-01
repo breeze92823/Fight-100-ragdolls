@@ -1,5 +1,6 @@
 // Every text and picture of the hub on one 1024 x 1024 canvas, every sign in one mesh (one draw call),
 // and the four leaderboards on a second canvas that can be drawn again.
+import { MAPS } from '../shared/maps.js'
 import { BufferAttribute, BufferGeometry, CanvasTexture, Mesh, MeshBasicMaterial, SRGBColorSpace } from 'three'
 
 const FONT = 'Mont, sans-serif'
@@ -29,8 +30,10 @@ const panel = (x, w, h, border) => {
   x.strokeStyle = border
   x.stroke()
 }
-// The next map: a factory at sunset with a big shadow in front of it. No date, no promise.
+// The next map that is not open yet, or the newest one when all are: a tower at sunset, or a school. No
+// date, no promise.
 function nextMap(x, w, h) {
+  const next = MAPS.find((m) => !m.ready)
   const g = x.createLinearGradient(0, 0, 0, h)
   g.addColorStop(0, '#3d2a6b')
   g.addColorStop(0.55, '#d8583f')
@@ -38,7 +41,8 @@ function nextMap(x, w, h) {
   x.fillStyle = g
   x.fillRect(0, 0, w, h)
   x.fillStyle = '#2a1a3c'
-  for (const [a, b, c, d] of [[0.02, 0.5, 0.26, 0.5], [0.3, 0.58, 0.2, 0.42], [0.72, 0.46, 0.26, 0.54], [0.08, 0.2, 0.05, 0.4], [0.17, 0.26, 0.05, 0.4], [0.8, 0.16, 0.055, 0.4]]) x.fillRect(a * w, b * h, c * w, d * h)
+  const school = next?.id === 'school'
+  for (const [a, b, c, d] of school ? [[0.04, 0.5, 0.92, 0.5], [0.14, 0.3, 0.14, 0.3], [0.72, 0.36, 0.2, 0.2]] : [[0.02, 0.62, 0.18, 0.4], [0.1, 0.5, 0.1, 0.5], [0.24, 0.66, 0.14, 0.4], [0.7, 0.26, 0.2, 0.74], [0.77, 0.08, 0.06, 0.2], [0.9, 0.56, 0.09, 0.44]]) x.fillRect(a * w, b * h, c * w, d * h)
   x.fillStyle = '#ffd98a'
   for (let i = 0; i < 9; i++) x.fillRect((0.05 + (i % 3) * 0.07 + (i > 5 ? 0.7 : 0)) * w, (0.58 + ((i * 7) % 3) * 0.1) * h, 0.03 * w, 0.045 * h)
   // The shadow: round shoulders, two lights for eyes
@@ -49,8 +53,8 @@ function nextMap(x, w, h) {
   x.fill()
   x.fillStyle = '#ff4552'
   for (const s of [-1, 1]) x.beginPath(), x.arc(w * (0.55 + s * 0.03), h * 0.43, h * 0.022, 0, 7), x.fill()
-  words(x, 'NEXT MAP', w / 2, h * 0.17, w * 0.8, h * 0.17, { stroke: INK, lean: 0.12 })
-  words(x, 'COMING SOON', w / 2, h * 0.86, w * 0.86, h * 0.19, { fill: '#ffd23d', stroke: INK, lean: 0.12 })
+  words(x, next ? 'NEXT MAP' : 'NEW MAP', w / 2, h * 0.17, w * 0.8, h * 0.17, { stroke: INK, lean: 0.12 })
+  words(x, next ? next.name : MAPS.at(-1).name, w / 2, h * 0.86, w * 0.86, h * 0.19, { fill: '#ffd23d', stroke: INK, lean: 0.12 })
 }
 const CELLS = {
   play: [3.3, 1, (x, w, h) => (panel(x, w, h, '#45f58d'), words(x, 'PLAY', w / 2, h / 2, w * 0.8, h * 0.62, { lean: 0.14 }))],

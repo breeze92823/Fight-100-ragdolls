@@ -5,15 +5,19 @@ import { sharedHash } from '../scripts/sync-shared.mjs'
 import { fileURLToPath } from 'node:url'
 import { applyHit, freshHp, INJ, resolveHit, teethCount } from '../src/shared/combat.js'
 import { act, CHALLENGES, COSMETICS, dailyChallenges, left, newProfile, readProfile, WEAPONS } from '../src/shared/economy.js'
-import { RESTAURANT, STATIONS, PLACES } from '../src/shared/layout.js'
+import { MAP_DATA } from '../src/shared/maps/index.js'
+import { GYM } from '../src/shared/maps/gym.js'
+import { mapReady } from '../src/shared/maps.js'
+import { RESTAURANT } from '../src/shared/maps/restaurant.js'
 import { Nav } from '../src/shared/nav.js'
-import { EFFECTS, OBJ, OBJ_IDS, PLACEABLE, SETS, setItems } from '../src/shared/objects.js'
+import { EFFECTS, OBJ, OBJ_IDS, PLACEABLE, SETS, SET_MAP, setItems } from '../src/shared/objects.js'
 import { lineCount } from '../src/shared/speech.js'
 import { readSnapshot, Stage } from '../src/shared/stage.js'
-import { BOSSES, MOVE } from '../src/shared/bosses.js'
+import { MOVE } from '../src/shared/bosses.js'
 import { TICK } from '../src/shared/balance.js'
 
 const dir = fileURLToPath(new URL('../src/shared/', import.meta.url))
+const { bosses: BOSSES, floors: [{ places: PLACES, stations: STATIONS }] } = RESTAURANT
 const stage = (on = () => {}, seed = 3) => new Stage(RESTAURANT, { send: (id, t, d) => on(t, d, id) }, { seed, now: () => 1.7e12 })
 
 test('the shared rules and the server copy carry the same hash', () => {
@@ -21,19 +25,19 @@ test('the shared rules and the server copy carry the same hash', () => {
 })
 test('at least 80 usable objects, each placed in the restaurant or made in a fight, all complete', () => {
   assert.ok(PLACEABLE.length >= 80, String(PLACEABLE.length))
-  const used = new Set([...PLACES.map((p) => p.t), ...STATIONS.map((s) => s.hold)])
-  for (const id of PLACEABLE) assert.ok(used.has(id), id + ' is nowhere in the restaurant')
+  const used = new Set([...Object.values(MAP_DATA), GYM].flatMap((m) => m.floors.flatMap((L) => [...L.places.map((p) => p.t), ...L.stations.map((s) => s.hold)])))
+  for (const id of PLACEABLE) assert.ok(used.has(id), id + ' is nowhere')
   for (const id of OBJ_IDS) {
     const o = OBJ[id]
     assert.ok(o.size.length === 3 && o.kg > 0 && o.dmg > 0 && o.dur > 0 && o.name && o.mat, id)
     for (const [t] of o.to ?? []) assert.ok(OBJ[t], `${id} breaks into unknown ${t}`)
   }
-  for (const s in SETS) assert.ok(setItems(s).length >= 7, s)
+  for (const s in SETS) if (!SET_MAP[s] || mapReady(SET_MAP[s])) assert.ok(setItems(s).length >= 7, s)
   assert.ok(Object.keys(EFFECTS).length >= 35)
 })
 test('speech: at least 80 lines', () => assert.ok(lineCount >= 80))
 test('every station and every door can be reached on foot', () => {
-  const n = new Nav(RESTAURANT)
+  const n = new Nav(RESTAURANT.floors[0])
   const f = n.flow(n.nearest(-3, 14))
   for (const s of STATIONS) assert.notEqual(f[n.nearest(s.x, s.z)], 65535, `${s.role} ${s.act} at ${s.x},${s.z}`)
   for (const b of BOSSES) assert.notEqual(f[n.nearest(b.x, b.z)], 65535, b.name)
